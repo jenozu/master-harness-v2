@@ -4,7 +4,7 @@
 on Windows only. An independent audit (`docs/AUDIT_ASSIGNMENT.md`) and the owner decide acceptance.
 
 Run: `python -m unittest discover -s tests` (55 tests; last local run at `f905698`: 55 passed, 0 failed, 0
-skipped). Hosted CI: **not run yet**.
+skipped). Hosted CI (draft PR #1, one run, public repo so no billed minutes): run 50208513420 on `0fcdee0`: ubuntu-latest 55/55 (11 s), macos-latest 55/55 (66 s), windows-latest 55/55 (90 s), Python 3.12, 0 skipped.
 
 V = passes its test · P = partly demonstrated · U = not verified
 
@@ -53,7 +53,7 @@ V = passes its test · P = partly demonstrated · U = not verified
 | 14 | Reproducible end-to-end demo | V |
 
 ## Remaining for acceptance
-1. Hosted run on Windows, Linux and macOS.
+1. ~~Hosted run on Windows, Linux and macOS~~ done (see above).
 2. Independent audit; fix or waive its findings.
 3. Owner trial with a real agent CLI, including a cross-provider handoff.
 4. Owner acceptance.

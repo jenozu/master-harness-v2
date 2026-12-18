@@ -1,8 +1,8 @@
 # Known limitations
 
 ## Unverified
-- **Linux and macOS**: written to be portable; never run there (no WSL or Mac available). CI workflow provided
-  but not yet executed.
+- **Linux and macOS**: the unit suite passes on GitHub-hosted ubuntu-latest and macos-latest (Python 3.12). Not
+  covered there: `harness.sh`, a real agent, a real user workflow, other distributions or Python versions.
 - **Real agent CLIs** (Claude Code, Codex): the process adapter is tested with a fake CLI only.
 - Launchers were run on Windows 11 (PowerShell 5.1 and cmd); `start-harness.bat` via cmd, not by double-click.
 - Python versions other than 3.12.

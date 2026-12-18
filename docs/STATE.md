@@ -2,16 +2,16 @@
 
 **Status:** phases 0-7 built and passing on Windows; phase 8 partial; **not accepted**.
 
-**Git:** work on `build/v2`; `main` holds only the specification. Nothing pushed. Code checkpoint `f905698`
+**Git:** pushed. `main` holds only the specification; draft PR #1 (`build/v2` → `main`) is open, **do not merge**.
+Repository is public (owner's decision, 2026-12-18; a brief switch to private was reverted at their request).
+Hosted CI, one run on `0fcdee0`: ubuntu 55/55, macOS 55/55, Windows 55/55. Code checkpoint `f905698`
 (`harness/`, `tests/` unchanged since; later commits add docs, `benchmarks/` and a CI timeout).
 
-**Blocker:** `jenozu/master-harness-v2` is PUBLIC (checked, anonymous HTTP 200). The owner approved publishing
-on condition it is private. Owner makes it private, or explicitly approves public publication.
+**Blockers:** none for the audit. Owner actions: audit sign-off, real-agent trial, acceptance.
 
-## Then, in this order
-1. Re-check visibility. `git push origin main build/v2`; open a **draft** PR `build/v2` → `main`. Do not merge.
-2. That PR triggers one matrix run. Make no further pushes while it runs; record results with `[skip ci]`.
-3. Independent audit: `AUDIT_ASSIGNMENT.md`.
+## Next
+1. Independent audit: `AUDIT_ASSIGNMENT.md`. Pushing further commits re-runs CI; use `[skip ci]` for docs-only commits.
+2. Owner-initiated real-agent trial; then owner acceptance decision.
 
 ## Do not
 Run `harness trust`, approve gates, start real-agent trials, merge, or mark acceptance.

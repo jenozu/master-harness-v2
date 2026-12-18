@@ -36,8 +36,8 @@ graph LR
 ## Acceptance checklist
 - [x] Local regression, demo and V1 pilot on Windows
 - [x] Section 33 comparison (`docs/COMPARISON.md`)
-- [ ] G1 Publish (blocked: repository is public, owner asked for private)
-- [ ] G2 Hosted CI on Windows, Linux, macOS
+- [x] G1 Published; draft PR #1, unmerged (repository public by owner's choice)
+- [x] G2 Hosted CI on Windows, Linux, macOS: 55/55 each
 - [ ] G3 Independent audit (`docs/AUDIT_ASSIGNMENT.md`); may start locally before G1/G2
 - [ ] G4 Real-agent trial (owner-initiated)
 - [ ] G5 Owner acceptance
