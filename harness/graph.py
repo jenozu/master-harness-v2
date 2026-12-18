@@ -67,8 +67,14 @@ def find_cycle(graph):
 
 def unmet(project, states, tid):
     """[(dep, kind, current_state)] for prerequisites not yet satisfied."""
-    return [(d, k, states.get(d, "PLANNED")) for d, k in edges(project, tid).items()
-            if LEVEL.get(states.get(d), 0) < NEEDED[k]]
+    out = []
+    for dep, kind in edges(project, tid).items():
+        level = LEVEL.get(states.get(dep), 0)
+        if project.tasks[dep]["type"] == "HUMAN" and level < NEEDED["accepted"]:
+            level = 0  # an unanswered human task satisfies nothing
+        if level < NEEDED[kind]:
+            out.append((dep, kind, states.get(dep, "PLANNED")))
+    return out
 
 
 def scopes_overlap(a, b):

@@ -9,10 +9,10 @@ Mark a box only when tests for it pass.
 |---|---|---|
 | 0 Reference audit, architecture | - | [ ] |
 | 1 Persistent core (db, config, state machine, graph, events, CLI) | 0 | [x] |
-| 2 Local execution (manifest, discovery, executor, evidence, launchers) | 1 | [ ] |
+| 2 Local execution (manifest, discovery, executor, evidence, launchers) | 1 | [x] |
 | 3 Concurrency (claims, leases, fencing, worktrees, scopes, recovery) | 1 | [x] |
-| 4 Handoffs and sessions (validation, packets, adapters) | 2, 3 | [ ] |
-| 5 Orchestration (scheduler, approvals, limits) | 4 | [ ] |
-| 6 Verification and CI (tiers, reuse, impact, multi-repo) | 5 | [ ] |
+| 4 Handoffs and sessions (validation, packets, adapters) | 2, 3 | [x] |
+| 5 Orchestration (scheduler, approvals, limits) | 4 | [x] |
+| 6 Verification and CI (tiers, reuse, impact, multi-repo) | 5 | [x] |
 | 7 Owner interface (dashboard, docs, examples) | 6 | [ ] |
 | 8 Final acceptance (regression, stress, e2e, pilot, security) | 7 | [ ] |

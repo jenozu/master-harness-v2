@@ -48,6 +48,13 @@ class Scheduling(Case):
         self.assertEqual(summary["outcome"], "blocked")
         self.assertIn("retry limit", h.task("A")["note"])
 
+    def test_pending_human_task_satisfies_no_dependency(self):
+        h = self.project([{"id": "H", "phase": "1", "type": "HUMAN"},
+                          agent("A", ["a.txt"], ["a"], depends_on=[{"task": "H", "kind": "implemented"}])],
+                         {"a": command("README.md")})
+        self.schedule(h)
+        self.assertEqual(h.states(), {"H": "AWAITING_APPROVAL", "A": "PLANNED"})
+
     def test_phase_dependencies_order_whole_phases(self):
         h = self.project([agent("A", ["a.txt"], ["a"]), agent("B", ["b.txt"], ["a"], phase="2")],
                          {"a": command("README.md")},
