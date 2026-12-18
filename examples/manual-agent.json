@@ -1,0 +1,1 @@
+{"project_id":"manual-demo","name":"Manual agent demo","agent_mode":"manual","repositories":[{"id":"app","root":"."}],"commands":[],"phases":[],"approval_policy":"local-only"}
