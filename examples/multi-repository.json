@@ -1,0 +1,1 @@
+{"project_id":"multi-demo","name":"Multi-repository demo","repositories":[{"id":"backend","root":"../backend"},{"id":"frontend","root":"../frontend"}],"commands":[],"phases":[],"approval_policy":"local-only"}
