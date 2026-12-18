@@ -72,7 +72,7 @@ class MultiRepository(Case):
              {**agent("API", ["server.txt"], ["api"]), "repository": "api"},
              {"id": "INT", "phase": "1", "type": "SCRIPT", "verify": ["compat"], "repositories": ["api"],
               "depends_on": ["WEB", "API"], "tier": 4}],
-            {"web": command("client.txt"), "api": command("server.txt"),
+            {"web": command("client.txt"), "api": command("server.txt", repository="api"),
              "compat": {"argv": ["{python}", "contract.py"]}},
             config={"repositories": {"main": {"path": "."}, "api": {"path": "../api"}}},
             files={"contract.py": CONTRACT})
@@ -85,6 +85,11 @@ class MultiRepository(Case):
         self.assertEqual(summary["outcome"], "complete")
         run = h.store.one("SELECT checkpoints FROM runs WHERE command_id='compat'")
         self.assertEqual(sorted(json.loads(run["checkpoints"])), ["api", "main"])
+
+    def test_final_acceptance_runs_every_mandatory_check(self):
+        h, _ = self.build("v2\n")
+        final = h.store.all("SELECT command_id FROM runs WHERE task_id='INT'")
+        self.assertEqual(sorted(r["command_id"] for r in final), ["api", "compat", "web"])
 
     def test_each_repository_green_but_incompatible_is_not_complete(self):
         h, summary = self.build("v3\n")

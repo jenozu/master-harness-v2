@@ -514,8 +514,12 @@ class Harness:
         return results
 
     def required_checks(self, tid, spec, trees):
-        """The task's declared checks, widened (never narrowed) by dependency impact."""
+        """The task's declared checks, widened (never narrowed) by tier and dependency impact."""
         commands = list(spec["verify"])
+        if spec["tier"] >= 4:  # final acceptance: every mandatory check of every repository checked out
+            default = next(iter(self.project.repos))
+            return commands + [c for c, d in self.project.commands.items() if d["mandatory"]
+                               and c not in commands and (d["repository"] or default) in trees]
         task = self.task(tid)
         if self.project.components and task["base_sha"] and task["head_sha"] != task["base_sha"]:
             impact = ci.plan(self.project, self.store, task["base_sha"], task["head_sha"], spec["repository"],

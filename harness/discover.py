@@ -53,7 +53,7 @@ def discover(root):
     elif any(re.search(r"(^|/)test_\w+\.py$", f) for f in files):
         top = next((d.split("/")[0] for d in test_dirs), ".")
         propose("test", ["{python}", "-m", "unittest", "discover", "-s", top], f"test_*.py under {top}")
-    if "[tool.ruff" in pyconfig or "ruff.toml" in names:
+    if "[tool.ruff" in pyconfig or {"ruff.toml", ".ruff.toml"} & set(files):  # root level only
         propose("lint", ["ruff", "check", "."], "ruff configuration")
     if "[tool.mypy" in pyconfig or "mypy.ini" in names:
         propose("typecheck", ["mypy", "."], "mypy configuration")

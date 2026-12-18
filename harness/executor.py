@@ -125,10 +125,13 @@ class Executor:
         if command_id not in self.project.commands:
             raise Refused(f"command '{command_id}' is not in the approved manifest")
         command = self.project.commands[command_id]
-        primary = next(iter(worktrees.values()))
+        repo = command["repository"] or next(iter(worktrees))
+        if repo not in worktrees:
+            raise Refused(f"command '{command_id}' needs repository '{repo}', which this task does not check out")
+        primary = worktrees[repo]
         cwd = inside(primary, command["cwd"])
         for rel in command["pinned_files"]:
-            here, control = inside(primary, rel), inside(self.project.repo_path(next(iter(worktrees))), rel)
+            here, control = inside(primary, rel), inside(self.project.repo_path(repo), rel)
             if not here.is_file() or not control.is_file() or \
                     here.read_bytes().replace(b"\r\n", b"\n") != control.read_bytes().replace(b"\r\n", b"\n"):
                 raise Refused(f"pinned script '{rel}' differs from the trusted copy; command not run")

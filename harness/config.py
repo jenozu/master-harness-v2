@@ -23,7 +23,7 @@ COMMAND_DEFAULTS = {
     "purpose": "", "cwd": ".", "timeout": 600, "expect": [0], "env": {}, "env_passthrough": [],
     "network": False, "modifies_files": False, "requires_credentials": False, "resources": [],
     "outputs": [], "inputs": [], "pinned_files": [], "retries": 0, "infra_exit_codes": [],
-    "tier": 1, "mandatory": True, "platforms": [], "scope": "task-worktree",
+    "tier": 1, "mandatory": True, "platforms": [], "scope": "task-worktree", "repository": "",
 }
 
 
@@ -85,6 +85,8 @@ class Project:
         self.commands = {}
         for cid, c in (cmds.get("commands") or {}).items():
             problems += command_problems(cid, c)
+            if c.get("repository") and c["repository"] not in self.repos:
+                problems.append(f"command {cid}: unknown repository '{c['repository']}'")
             self.commands[cid] = {**COMMAND_DEFAULTS, **c}
         self.components = cfg.get("components", {})
         self.ci = cfg.get("ci", {})
