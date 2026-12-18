@@ -1,0 +1,111 @@
+"""Deterministic impact planner. It only plans: it never edits workflows or skips required hosted checks.
+
+Tiers: 1 changed components, 2 + dependents, 3 + their integration checks, 4 every mandatory check
+(final acceptance, exact checkpoint).
+"""
+from . import gitops
+from .executor import evidence_key
+from .util import HarnessError, path_match
+
+DOCS = ["**/*.md", "docs/**", "**/*.rst", "**/*.txt", "LICENSE"]
+BROAD = [  # anything here has effects a path map cannot bound
+    ".github/**", "**/requirements*.txt", "**/pyproject.toml", "**/package.json", "**/package-lock.json",
+    "**/pnpm-lock.yaml", "**/yarn.lock", "**/*.lock", "**/go.sum", "**/migrations/**", "**/*.sql",
+    "**/Makefile", "**/Dockerfile", "**/*auth*", "**/*security*/**", "**/.env*", ".harness/**",
+]
+
+
+def _match(path, patterns):
+    return any(path_match(path, p) for p in patterns)
+
+
+def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=None):
+    repo = repo or next(iter(project.repos))
+    cwd = cwd or project.repo_path(repo)
+    cfg = project.ci
+    conservative = []
+    head_sha = gitops.rev(cwd, head)
+    if files is None:
+        try:
+            files = gitops.changed_files(cwd, gitops.rev(cwd, base), head_sha)
+        except HarnessError as e:
+            files, conservative = [], [f"no trustworthy diff: {e}"]
+    components = {n: c for n, c in project.components.items() if c.get("repository", repo) == repo}
+    docs = cfg.get("docs_paths", DOCS)
+    broad = BROAD + cfg.get("broad_paths", [])
+    classes, changed = {}, set()
+    for f in files:
+        owners = [n for n, c in components.items() if _match(f, c.get("paths", []))]
+        changed.update(owners)
+        if _match(f, broad):
+            classes[f] = "broad"
+            conservative.append(f"{f}: shared, build, dependency, workflow, migration or security file")
+        elif owners:
+            classes[f] = "component:" + ",".join(owners)
+        elif _match(f, docs):
+            classes[f] = "docs"
+        else:
+            classes[f] = "unmapped"
+            conservative.append(f"{f}: no component covers it, so its impact is unknown")
+    if not components:
+        conservative.append("no components are configured")
+    if not files and not conservative:
+        conservative.append("empty diff")
+
+    impacted = dict.fromkeys(sorted(changed), "changed")
+    if tier >= 2:
+        frontier = list(changed)
+        while frontier:
+            current = frontier.pop()
+            for name, c in components.items():
+                if current in c.get("depends_on", []) and name not in impacted:
+                    impacted[name] = f"depends on {current}"
+                    frontier.append(name)
+
+    selected = {}
+
+    def select(cid, reason):
+        selected.setdefault(cid, reason)
+
+    mandatory = [c for c, d in project.commands.items() if d["mandatory"]]
+    docs_only = bool(files) and all(v == "docs" for v in classes.values())
+    if tier >= 4:
+        for c in mandatory:
+            select(c, "final acceptance runs every mandatory check")
+    elif docs_only:
+        for c in cfg.get("docs_checks", []):
+            select(c, "documentation-only change")
+    elif conservative:
+        for c in mandatory:
+            select(c, "conservative fallback")
+    else:
+        for name, why in impacted.items():
+            for c in components[name].get("checks", []):
+                select(c, f"component {name} ({why})")
+            if tier >= 3:
+                for c in components[name].get("integration_checks", []):
+                    select(c, f"integration check of {name}")
+    for c in cfg.get("always_checks", []):
+        select(c, "policy: always run")
+
+    checks = []
+    for cid, reason in selected.items():
+        key = evidence_key(project, cid, {repo: head_sha}, {repo: cwd}, exact=tier >= 4)
+        prior = store.one("SELECT id FROM runs WHERE key=? AND status='PASSED' AND dirty=0 ORDER BY id DESC", key)
+        checks.append({"command": cid, "reason": reason, "tier": tier,
+                       "evidence": f"run-{prior['id']:06d} still applies" if prior else "must run"})
+    hosted = cfg.get("required_hosted_checks", [])
+    equivalent = cfg.get("local_equivalent", [])
+    result = {
+        "repository": repo, "base": base, "head_sha": head_sha, "tier": tier, "changed_files": classes,
+        "impacted_components": impacted, "conservative_reasons": conservative, "checks": checks,
+        "deferred": sorted(set(project.commands) - set(selected)),
+        "final_acceptance": mandatory,
+        "hosted_required": [h for h in hosted if h not in equivalent],
+        "hosted_replaceable_locally": [h for h in hosted if h in equivalent],
+        "workflow_changed": any(_match(f, [".github/**"]) for f in files),
+        "projected_checks_avoided": len(set(mandatory) - set(selected)),
+        "note": "Projection only. No workflow is modified and required hosted checks still apply.",
+    }
+    store.set_meta("last_ci_plan", result)
+    return result

@@ -8,7 +8,7 @@ import uuid
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import gitops, graph
+from . import ci, gitops, graph
 from .config import ID_RE, Project
 from .db import Store
 from .executor import Executor, aggregate, reconcile_runs
@@ -508,6 +508,19 @@ class Harness:
             results.append({**r, "command_id": cid, "mandatory": command["mandatory"]})
         return results
 
+    def required_checks(self, tid, spec, trees):
+        """The task's declared checks, widened (never narrowed) by dependency impact."""
+        commands = list(spec["verify"])
+        task = self.task(tid)
+        if self.project.components and task["base_sha"] and task["head_sha"] != task["base_sha"]:
+            impact = ci.plan(self.project, self.store, task["base_sha"], task["head_sha"], spec["repository"],
+                             tier=max(2, min(spec["tier"], 4)), cwd=trees[spec["repository"]])
+            added = {c["command"]: c["reason"] for c in impact["checks"] if c["command"] not in commands}
+            if added:
+                self.store.event("checks_widened", task_id=tid, added=added)
+                commands += added
+        return commands
+
     def verify(self, tid):
         """Run the task's mandatory checks against its exact candidate and decide the next state."""
         self.require_trust()
@@ -525,11 +538,12 @@ class Harness:
             head = gitops.rev(trees[spec["repository"]])
             if head != task["head_sha"]:
                 raise HarnessError(f"worktree moved to {head[:12]} after the handoff")
-            results = self.run_checks(spec["verify"], trees, tid, exact=spec["tier"] >= 4)
+            commands = self.required_checks(tid, spec, trees)
+            results = self.run_checks(commands, trees, tid, exact=spec["tier"] >= 4)
         except HarnessError as e:
             move(self.store, tid, "BLOCKED", note=str(e))
             return "BLOCKED"
-        verdict = aggregate(results) if spec["verify"] else "EMPTY"
+        verdict = aggregate(results) if commands else "EMPTY"
         if verdict == "PASSED" or (verdict == "EMPTY" and (spec["review"] or spec["type"] == "REVIEW")):
             if spec["review"]:
                 move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=1,
