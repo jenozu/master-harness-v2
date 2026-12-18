@@ -8,9 +8,9 @@ Mark a box only when tests for it pass.
 | Phase | Depends on | Status |
 |---|---|---|
 | 0 Reference audit, architecture | - | [ ] |
-| 1 Persistent core (db, config, state machine, graph, events, CLI) | 0 | [ ] |
+| 1 Persistent core (db, config, state machine, graph, events, CLI) | 0 | [x] |
 | 2 Local execution (manifest, discovery, executor, evidence, launchers) | 1 | [ ] |
-| 3 Concurrency (claims, leases, fencing, worktrees, scopes, recovery) | 1 | [ ] |
+| 3 Concurrency (claims, leases, fencing, worktrees, scopes, recovery) | 1 | [x] |
 | 4 Handoffs and sessions (validation, packets, adapters) | 2, 3 | [ ] |
 | 5 Orchestration (scheduler, approvals, limits) | 4 | [ ] |
 | 6 Verification and CI (tiers, reuse, impact, multi-repo) | 5 | [ ] |

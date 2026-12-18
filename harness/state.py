@@ -45,7 +45,8 @@ for _s in ("IMPLEMENTED", "AWAITING_VERIFICATION", "VERIFIED", "AWAITING_APPROVA
     TRANSITIONS[(_s, "PLANNED")] = {O}
 
 
-def move(store, task_id, to, actor=O, role=None, note="", **fields):
+def move(store, task_id, to, actor=O, role=None, note=None, **fields):
+    """A note (why a task stopped or failed) survives later moves until the work is implemented."""
     role = role or actor
     with store.tx() as c:
         row = c.execute("SELECT state FROM tasks WHERE id=?", (task_id,)).fetchone()
@@ -57,7 +58,11 @@ def move(store, task_id, to, actor=O, role=None, note="", **fields):
             raise Refused(f"task {task_id}: {frm} -> {to} is not a legal transition")
         if role not in allowed:
             raise Refused(f"task {task_id}: a {role} may not move {frm} -> {to}")
-        fields.update(state=to, note=note, updated=iso())
+        if note is None and to in ("IMPLEMENTED", "VERIFIED", "ACCEPTED", "COMPLETED", "PLANNED"):
+            note = ""
+        fields.update(state=to, updated=iso())
+        if note is not None:
+            fields["note"] = note
         cols = ",".join(f"{k}=?" for k in fields)
         c.execute(f"UPDATE tasks SET {cols} WHERE id=?", (*fields.values(), task_id))
-        store.event("state", actor, task_id, frm=frm, to=to, note=note)
+        store.event("state", actor, task_id, frm=frm, to=to, note=note or "")
