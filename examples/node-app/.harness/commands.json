@@ -1,0 +1,20 @@
+{
+  "commands": {
+    "test": {
+      "argv": [
+        "npm",
+        "run",
+        "test"
+      ]
+    },
+    "build": {
+      "argv": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "modifies_files": true,
+      "tier": 3
+    }
+  }
+}

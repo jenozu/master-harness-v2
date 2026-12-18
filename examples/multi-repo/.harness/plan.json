@@ -1,0 +1,64 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Build"
+    },
+    {
+      "id": "2",
+      "name": "Release",
+      "depends_on": [
+        "1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "BACKEND",
+      "phase": "1",
+      "title": "BACKEND",
+      "type": "AGENT",
+      "files": [
+        "api/**"
+      ],
+      "verify": [
+        "test"
+      ]
+    },
+    {
+      "id": "EXT",
+      "phase": "1",
+      "title": "EXT",
+      "type": "AGENT",
+      "files": [
+        "src/**"
+      ],
+      "verify": [],
+      "review": true,
+      "repository": "extension"
+    },
+    {
+      "id": "ACCEPT",
+      "phase": "2",
+      "title": "Integrated acceptance",
+      "type": "SCRIPT",
+      "tier": 4,
+      "verify": [
+        "contract"
+      ],
+      "depends_on": [
+        {
+          "task": "BACKEND",
+          "kind": "accepted"
+        },
+        {
+          "task": "EXT",
+          "kind": "accepted"
+        }
+      ],
+      "repositories": [
+        "extension"
+      ]
+    }
+  ]
+}

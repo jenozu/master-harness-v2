@@ -1,0 +1,38 @@
+# Architecture
+
+| Layer | Module |
+|---|---|
+| A Configuration | `config.py` (project, command manifest, plan) |
+| B Planning | `discover.py` (inventory, checklist import, planning packet); the planning itself may be AI |
+| C Orchestration | `core.py`, `state.py`, `graph.py`, `db.py`, `scheduler.py` |
+| D Execution | `executor.py`, `gitops.py`, `ci.py` |
+| E Agents | `adapters.py`, `context.py` |
+| F Reporting and control | `cli.py`, `report.py`, `dashboard.py` |
+
+```
+plan + manifest --owner trust--> state.db
+   scheduler: collect handoffs -> reconcile -> run SCRIPT tasks / verify -> accept -> dispatch agents
+                                                     |                                   |
+                                             runs/ (evidence)              worktree + packet per task
+```
+
+## Decisions and why
+
+1. **SQLite with `BEGIN IMMEDIATE`** for claims. The reference used a JSON file with read-then-write, which
+   cannot stop two workers taking one task. A partial unique index backs this up: one live claim per task.
+2. **Trust by hash.** `project.json`, `commands.json` and `plan.json` authorise execution and acceptance. Any
+   edit stops the engine until the owner runs `harness trust`. They are read only from the control checkout,
+   so a worktree edit grants nothing.
+3. **Git is the source of truth for what changed.** A handoff's file list must equal the diff; scope is checked
+   against the diff, including both names of a rename.
+4. **Stacked candidates, never auto-merge.** A dependent task's branch merges the verified candidates it
+   needs. `main` is never written. Tasks sharing files are serialised the same way.
+5. **Integration is a task.** A SCRIPT task depending on the others checks the combined tree at an exact
+   commit, with no AI.
+6. **Evidence is keyed by content**: command definition, commit (or declared inputs plus lockfiles), platform,
+   Python version, passed-through variables. Tier 4 keys on the exact commit and runs every mandatory check.
+7. **Uncertainty widens.** Unknown impact selects everything; a dead worker is only assumed dead with proof.
+8. **JSON configuration, standard library only.** Nothing to install, nothing to audit but this repository.
+9. **One plain dashboard**, server-rendered and read-only. All control stays in the CLI.
+
+State schema: `harness/db.py` (versioned migrations). Task states and permitted actors: `harness/state.py`.

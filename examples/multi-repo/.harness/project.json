@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "project_id": "multi-repo",
+  "repositories": {
+    "main": {
+      "path": ".",
+      "baseline": "main"
+    },
+    "extension": {
+      "path": "../extension",
+      "baseline": "main"
+    }
+  }
+}

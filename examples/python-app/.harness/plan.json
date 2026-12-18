@@ -1,0 +1,68 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Build"
+    },
+    {
+      "id": "2",
+      "name": "Release",
+      "depends_on": [
+        "1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "CORE",
+      "phase": "1",
+      "title": "CORE",
+      "type": "AGENT",
+      "files": [
+        "src/core/**",
+        "tests/core/**"
+      ],
+      "verify": [
+        "test"
+      ],
+      "objective": "Implement the domain logic"
+    },
+    {
+      "id": "API",
+      "phase": "1",
+      "title": "API",
+      "type": "AGENT",
+      "files": [
+        "src/api/**",
+        "tests/api/**"
+      ],
+      "verify": [
+        "test"
+      ],
+      "depends_on": [
+        "CORE"
+      ]
+    },
+    {
+      "id": "ACCEPT",
+      "phase": "2",
+      "title": "Integrated acceptance",
+      "type": "SCRIPT",
+      "tier": 4,
+      "verify": [
+        "test",
+        "lint"
+      ],
+      "depends_on": [
+        {
+          "task": "CORE",
+          "kind": "accepted"
+        },
+        {
+          "task": "API",
+          "kind": "accepted"
+        }
+      ]
+    }
+  ]
+}

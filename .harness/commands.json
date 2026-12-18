@@ -1,0 +1,1 @@
+{"commands": {"tests": {"argv": ["{python}", "-m", "unittest", "discover", "-s", "tests"], "timeout": 900, "purpose": "full regression"}}}

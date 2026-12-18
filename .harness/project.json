@@ -1,0 +1,1 @@
+{"schema_version": 1, "project_id": "master-harness-v2", "objective": "Verify this repository with its own engine", "repositories": {"main": {"path": ".", "baseline": "HEAD"}}}

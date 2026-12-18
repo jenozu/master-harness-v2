@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "project_id": "adopt-existing",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "ci": {
+    "required_hosted_checks": [
+      "build"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "commands": {
+    "test": {
+      "argv": [
+        "{python}",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ]
+    }
+  }
+}

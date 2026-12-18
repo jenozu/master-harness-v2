@@ -1,0 +1,65 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Build"
+    },
+    {
+      "id": "2",
+      "name": "Release",
+      "depends_on": [
+        "1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "UI",
+      "phase": "1",
+      "title": "UI",
+      "type": "AGENT",
+      "files": [
+        "src/ui/**"
+      ],
+      "verify": [
+        "test"
+      ]
+    },
+    {
+      "id": "SERVER",
+      "phase": "1",
+      "title": "SERVER",
+      "type": "AGENT",
+      "files": [
+        "src/server/**"
+      ],
+      "verify": [
+        "test"
+      ],
+      "resources": [
+        "port:3000"
+      ]
+    },
+    {
+      "id": "ACCEPT",
+      "phase": "2",
+      "title": "Integrated acceptance",
+      "type": "SCRIPT",
+      "tier": 4,
+      "verify": [
+        "test",
+        "build"
+      ],
+      "depends_on": [
+        {
+          "task": "UI",
+          "kind": "accepted"
+        },
+        {
+          "task": "SERVER",
+          "kind": "accepted"
+        }
+      ]
+    }
+  ]
+}

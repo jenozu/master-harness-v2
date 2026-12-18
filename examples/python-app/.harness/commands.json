@@ -1,0 +1,27 @@
+{
+  "commands": {
+    "test": {
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "inputs": [
+        "src/**",
+        "tests/**"
+      ],
+      "timeout": 900
+    },
+    "lint": {
+      "argv": [
+        "ruff",
+        "check",
+        "."
+      ],
+      "inputs": [
+        "**/*.py"
+      ]
+    }
+  }
+}

@@ -1,0 +1,2 @@
+{"id": "ID", "phase": "1", "type": "AGENT", "title": "", "objective": "", "files": ["src/area/**"],
+ "verify": ["test"], "depends_on": [], "acceptance": [], "review": false, "approvals": []}

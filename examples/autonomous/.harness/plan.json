@@ -1,0 +1,66 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Build"
+    },
+    {
+      "id": "2",
+      "name": "Release",
+      "depends_on": [
+        "1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "FEATURE",
+      "phase": "1",
+      "title": "FEATURE",
+      "type": "AGENT",
+      "files": [
+        "src/**",
+        "tests/**"
+      ],
+      "verify": [
+        "test"
+      ],
+      "complexity": "standard"
+    },
+    {
+      "id": "DOCS",
+      "phase": "1",
+      "title": "DOCS",
+      "type": "AGENT",
+      "files": [
+        "docs/**"
+      ],
+      "verify": [],
+      "review": true,
+      "complexity": "simple"
+    },
+    {
+      "id": "ACCEPT",
+      "phase": "2",
+      "title": "Integrated acceptance",
+      "type": "SCRIPT",
+      "tier": 4,
+      "verify": [
+        "test"
+      ],
+      "depends_on": [
+        {
+          "task": "FEATURE",
+          "kind": "accepted"
+        },
+        {
+          "task": "DOCS",
+          "kind": "accepted"
+        }
+      ],
+      "approvals": [
+        "publish"
+      ]
+    }
+  ]
+}
