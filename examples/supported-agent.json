@@ -1,1 +1,0 @@
-{"project_id":"agent-demo","name":"Supported agent demo","agent_mode":"documented-adapter-only","repositories":[{"id":"app","root":"."}],"commands":[],"phases":[],"approval_policy":"local-only"}
