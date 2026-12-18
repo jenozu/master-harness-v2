@@ -37,4 +37,4 @@ python -m unittest discover -s tests
 [Concurrency](docs/CONCURRENCY_AND_LOCKING.md) · [Approvals](docs/APPROVAL_POLICY.md) ·
 [Recovery](docs/RECOVERY.md) · [CI](docs/CI_OPTIMIZATION.md) · [Security](docs/SECURITY_MODEL.md) ·
 [Limitations](docs/LIMITATIONS.md) · [Acceptance tests](docs/ACCEPTANCE_TESTS.md) ·
-[Migration](docs/MIGRATION_FROM_MASTER_HARNESS.md) · [Architecture](ARCHITECTURE.md)
+[Migration](docs/MIGRATION_FROM_MASTER_HARNESS.md) · [Comparison](docs/COMPARISON.md) · [Architecture](ARCHITECTURE.md)

@@ -1,24 +1,25 @@
-# Project state and handoff
+# Coordinator handoff (machine-readable: `handoff.json`)
 
-Branch `build/v2` (local). `main` holds only the specification. Nothing has been pushed.
-Built by one agent (Claude Code) in one session; no sub-agents, so no independent review of this code yet.
+**Status:** phases 0-7 built and passing on Windows; phase 8 partial; **not accepted**.
 
-## Done
-Phases 0-7 and the Windows part of phase 8. Checklist: `ROADMAP.md`. Evidence: 55+ tests
-(`python -m unittest discover -s tests`), demo (`python examples/demo/run_demo.py`), pilot on a disposable
-clone of master-harness (baseline passed; 121 tests, 15 skipped; 124 s, then reused in 0.1 s).
+**Git:** work on `build/v2`; `main` holds only the specification. Nothing pushed. Code checkpoint `f905698`
+(`harness/`, `tests/` unchanged since; later commits add docs, `benchmarks/` and a CI timeout).
 
-## Open, in order
-1. Owner: authorise pushing to `jenozu/master-harness-v2`.
-2. Run the CI matrix (opening a pull request does) to verify Linux and macOS.
-3. Independent review of `harness/core.py`, `executor.py`, `scheduler.py` by a different agent.
-4. Owner: try one small task with a real agent CLI (`docs/PROVIDER_ADAPTERS.md`).
-5. Optional self-hosting: `harness trust` then `harness start` in this repository.
+**Blocker:** `jenozu/master-harness-v2` is PUBLIC (checked, anonymous HTTP 200). The owner approved publishing
+on condition it is private. Owner makes it private, or explicitly approves public publication.
 
-## Defects found and fixed during the build (keep their tests)
-Notes cleared on state change; unanswered HUMAN task satisfied dependencies; stopped agent sessions re-dispatched
-without using a retry; non-interactive `trust` crashed on Windows; tier-4 task skipped mandatory checks; `.txt`
-and `docs/**` classed as documentation.
+## Then, in this order
+1. Re-check visibility. `git push origin main build/v2`; open a **draft** PR `build/v2` → `main`. Do not merge.
+2. That PR triggers one matrix run. Make no further pushes while it runs; record results with `[skip ci]`.
+3. Independent audit: `AUDIT_ASSIGNMENT.md`.
+
+## Do not
+Run `harness trust`, approve gates, start real-agent trials, merge, or mark acceptance.
+
+## History scan before publication (at `f905698`)
+Pattern search over every blob and commit message (no dedicated scanner installed): no real credentials; hits
+were the redaction regex, a dummy test token and loopback addresses. Sensitive but not secret: the spec and
+audit mention the owner's trading applications, and every commit carries the owner's email address.
 
 ## Resume
-Read this file, `ROADMAP.md`, `docs/LIMITATIONS.md`. Do not rebuild completed phases.
+Read this, `ROADMAP.md`, `ACCEPTANCE_TESTS.md`, `LIMITATIONS.md`. Do not rebuild completed phases.

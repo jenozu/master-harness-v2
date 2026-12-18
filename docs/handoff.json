@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "project_id": "master-harness-v2",
+  "status": "awaiting_owner",
+  "accepted": false,
+  "repository": "https://github.com/jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "code_checkpoint": "f905698",
+  "pushed": false,
+  "pull_request": null,
+  "tests": {"local_windows": {"passed": 55, "failed": 0, "skipped": 0}, "hosted": "not run"},
+  "completed_phases": [0, 1, 2, 3, 4, 5, 6, 7],
+  "partial_phases": [8],
+  "blockers": ["repository is public; publication was approved only for a private repository"],
+  "requires_human": true,
+  "recommended_next_tasks": ["publish-draft-pr", "independent-audit"],
+  "details": ["docs/STATE.md", "docs/ACCEPTANCE_TESTS.md", "docs/LIMITATIONS.md"]
+}

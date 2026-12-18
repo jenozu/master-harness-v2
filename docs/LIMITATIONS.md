@@ -17,6 +17,14 @@
 - Migration converter for master-harness `tasks.json`.
 - Token or cost measurement, and any benchmark against master-harness.
 
+## Security (see SECURITY_MODEL)
+- Not a sandbox: approved tests run agent-written code with your user rights and network.
+- Owner-only commands can be faked by a hostile local process; redaction is pattern-based.
+- No independent security review yet.
+
+## Specification gaps
+Listed in ACCEPTANCE_TESTS.md.
+
 ## Behaviour to know
 - Changing the plan needs `trust` again. A changed task is re-verified.
 - Removing a task that has a live claim leaves it until the claim ends.

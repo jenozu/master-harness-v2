@@ -16,3 +16,29 @@ Mark a box only when tests for it pass.
 | 6 Verification and CI (tiers, reuse, impact, multi-repo) | 5 | [x] |
 | 7 Owner interface (dashboard, docs, examples) | 6 | [x] |
 | 8 Final acceptance (regression, stress, e2e, pilot, security) | 7 | [ ] |
+
+## Dependency graph
+
+```mermaid
+graph LR
+  P0[0 audit] --> P1[1 core]
+  P1 --> P2[2 execution]
+  P1 --> P3[3 concurrency]
+  P2 --> P4[4 handoffs]
+  P3 --> P4
+  P4 --> P5[5 orchestration] --> P6[6 verification, CI] --> P7[7 owner interface] --> P8[8 final acceptance]
+  P8 --> G1[G1 publish] --> G2[G2 hosted CI, 3 OS]
+  P8 --> G3[G3 independent audit]
+  G2 --> G3
+  G3 --> G4[G4 real-agent trial] --> G5[G5 owner acceptance]
+```
+
+## Acceptance checklist
+- [x] Local regression, demo and V1 pilot on Windows
+- [x] Section 33 comparison (`docs/COMPARISON.md`)
+- [ ] G1 Publish (blocked: repository is public, owner asked for private)
+- [ ] G2 Hosted CI on Windows, Linux, macOS
+- [ ] G3 Independent audit (`docs/AUDIT_ASSIGNMENT.md`); may start locally before G1/G2
+- [ ] G4 Real-agent trial (owner-initiated)
+- [ ] G5 Owner acceptance
+
