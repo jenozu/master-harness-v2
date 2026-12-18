@@ -320,11 +320,16 @@ class Harness:
         self.store.event("recovered", task_id=tid, uncommitted=preserved)
         return preserved
 
-    def reconcile(self):
-        """Deterministic restart recovery. Never re-runs or re-assigns finished work."""
+    def reconcile(self, tracked=()):
+        """Deterministic restart recovery. Never re-runs or re-assigns finished work.
+
+        `tracked`: tasks whose agent process the caller is observing and will classify itself.
+        """
         summary = {"interrupted_runs": reconcile_runs(self.store), "stale_claims": [], "recovered": []}
         for claim in self.store.all("SELECT * FROM claims WHERE status IN ('active','stale')"):
             tid = claim["task_id"]
+            if tid in tracked:
+                continue
             if claim["role"] == "orchestrator" and claim["pid"] and not pid_alive(claim["pid"]):
                 self._end_claim(claim["id"], "interrupted")
                 move(self.store, tid, "INTERRUPTED", note="scheduler stopped during execution")

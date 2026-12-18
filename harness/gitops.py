@@ -1,4 +1,5 @@
 """Git operations. No force pushes, resets, cleans or removal of work: worktrees are only ever added."""
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -6,10 +7,12 @@ from pathlib import Path
 from .util import HarnessError
 
 IDENTITY = ["-c", "user.name=harness", "-c", "user.email=harness@localhost"]
+# Hooks and fsmonitor are programs an agent could plant; the harness's own git calls never run them.
+SAFE = ["-c", "core.quotepath=off", "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false"]
 
 
 def git(cwd, *args, check=True):
-    r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=cwd, capture_output=True,
+    r = subprocess.run(["git", *SAFE, *args], cwd=cwd, capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
     if check and r.returncode:
         raise HarnessError(f"git {' '.join(args)} failed in {cwd}: {r.stderr.strip() or r.stdout.strip()}")

@@ -111,6 +111,15 @@ class Recovery(Case):
 
 
 class Security(Case):
+    def test_repository_hooks_are_not_run_by_the_harness(self):
+        h = self.project([agent("A", ["a.txt"], ["a"])], {"a": command("README.md")})
+        marker = self.tmp / "hook-ran"
+        hook = self.root / ".git" / "hooks" / "post-checkout"
+        hook.write_text(f"#!/bin/sh\necho x > '{marker.as_posix()}'\n", newline="\n")
+        hook.chmod(0o755)
+        h.claim("A", "one")
+        self.assertFalse(marker.exists())
+
     def test_out_of_scope_dirty_or_forged_handoffs_rejected(self):
         h = self.project([agent("A", ["a.txt"], ["a"])], {"a": command("a.txt")})
         claim = h.claim("A", "one")

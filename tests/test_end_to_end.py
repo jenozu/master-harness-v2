@@ -60,6 +60,14 @@ class ProcessAgents(Case):
         h, summary = self.run_with()
         self.assertEqual(summary["outcome"], "complete", summary)
 
+    def test_hung_agent_is_stopped_and_not_accepted(self):
+        h = self.project([agent("A", ["a.txt"], ["a"], max_attempts=1)], {"a": command("a.txt")})
+        script = self.tmp / "hang.py"
+        script.write_text("import time; time.sleep(60)", encoding="utf-8")
+        adapter = ProcessAdapter("cli", {"argv": [sys.executable, str(script)], "timeout_seconds": 1})
+        Scheduler(h, {"cli": adapter}, log=lambda *_: None).run()
+        self.assertEqual(h.states()["A"], "BLOCKED")
+
     def test_headless_cli_usage_limit_is_recognised(self):
         h, summary = self.run_with("limit")
         self.assertEqual(h.states()["A"], "READY")

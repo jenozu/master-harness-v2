@@ -236,7 +236,7 @@ def cmd_checks(a, h):
     lines += [h.executor.excerpt(r) for r in results if r["status"] not in ("PASSED", "SKIPPED")]
     emit(a, {"aggregate": verdict, "results": [{k: r.get(k) for k in ("command_id", "status", "id", "reused")}
                                                for r in results]}, "\n".join(lines + [f"aggregate: {verdict}"]))
-    return EXIT_OK if verdict == "PASSED" else EXIT_INTERRUPTED if verdict == "INCOMPLETE" else EXIT_FAIL
+    return EXIT_OK if verdict == "PASSED" else EXIT_BLOCKED if verdict == "INCOMPLETE" else EXIT_FAIL
 
 
 def cmd_evidence(a, h):

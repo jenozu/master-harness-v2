@@ -3,10 +3,11 @@ import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 from . import adapters as adapter_mod
 from . import context
-from .util import EXIT_BLOCKED, EXIT_INTERRUPTED, EXIT_OK, HarnessError, Refused, iso, later
+from .util import EXIT_BLOCKED, EXIT_INTERRUPTED, EXIT_OK, HarnessError, Refused, iso, later, now, pid_alive
 
 SELF = ("orchestrator",)
 
@@ -26,7 +27,6 @@ class Scheduler:
         h.sync()
         with h.store.tx():
             owner = h.store.get_meta("scheduler_pid")
-            from .util import pid_alive
             if owner and owner != os.getpid() and pid_alive(owner):
                 raise Refused(f"another scheduler is already running (pid {owner})")
             h.store.set_meta("scheduler_pid", os.getpid())
@@ -54,7 +54,7 @@ class Scheduler:
     def cycle(self):
         h = self.h
         self.collect()  # before reconcile: a finished worker's handoff must win over its dead pid
-        h.reconcile()
+        h.reconcile(tracked=set(self.sessions))
         h.open_human_tasks()
         with ThreadPoolExecutor(max_workers=max(1, h.project.limits["max_commands"])) as pool:
             jobs = [pool.submit(self._safely, fn, tid) for fn, tid in self._deterministic()]
@@ -94,7 +94,15 @@ class Scheduler:
                                  "AND role<>'orchestrator'"):
             tid = claim["task_id"]
             adapter, session = self.sessions.get(tid, (self.adapters.get(claim["adapter"]), None))
-            if adapter is None or (session and adapter.status(session) == "running"):
+            if adapter is None:
+                continue
+            if session and adapter.status(session) == "running":
+                age = (now() - datetime.fromisoformat(claim["claimed_at"])).total_seconds()
+                if h.store.get_meta("cancel_requested") or age > adapter.config.get("timeout_seconds", 3600):
+                    adapter.cancel(session)
+                    self.log(f"  {tid} agent session stopped (timeout or cancellation)")
+                else:
+                    h.renew(tid, claim["agent_id"])  # alive and observed, so the lease is current
                 continue
             adapter.retrieve_handoff(h, claim)
             result = h.publish_inbox(tid)

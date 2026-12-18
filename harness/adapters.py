@@ -47,7 +47,7 @@ class Adapter:
     def retrieve_handoff(self, harness, claim):
         """Move a handoff the agent wrote in its worktree into the control inbox."""
         outbox = Path(claim["worktree"]) / ".harness" / "outbox.json"
-        if outbox.is_file():
+        if outbox.is_file() and not outbox.is_symlink():
             target = harness.project.dir / "inbox" / f"{claim['task_id']}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(outbox), str(target))
