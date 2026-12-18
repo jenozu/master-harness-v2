@@ -7,7 +7,7 @@ from . import gitops
 from .executor import evidence_key
 from .util import HarnessError, path_match
 
-DOCS = ["**/*.md", "docs/**", "**/*.rst", "**/*.txt", "LICENSE"]
+DOCS = ["**/*.md", "**/*.rst", "LICENSE"]  # deliberately narrow: docs/conf.py or a .txt fixture is not prose
 BROAD = [  # anything here has effects a path map cannot bound
     ".github/**", "**/requirements*.txt", "**/pyproject.toml", "**/package.json", "**/package-lock.json",
     "**/pnpm-lock.yaml", "**/yarn.lock", "**/*.lock", "**/go.sum", "**/migrations/**", "**/*.sql",

@@ -34,6 +34,8 @@ class Impact(Case):
     def test_selection_and_conservative_fallback(self):
         everything = {"t-contract", "t-api", "t-web"}
         self.assertEqual(self.plan("docs/x.md", "README.md")[0], set())
+        self.assertEqual(self.plan("docs/conf.py")[0], {"t-contract", "t-api", "t-web"})
+        self.assertEqual(self.plan("CMakeLists.txt")[0], {"t-contract", "t-api", "t-web"})
         self.assertEqual(self.plan("web/a.js")[0], {"t-web"})
         self.assertEqual(self.plan("contract/schema.json")[0], {"t-contract", "t-api"})
         self.assertEqual(self.plan("contract/schema.json", tier=1)[0], {"t-contract"})
@@ -148,3 +150,45 @@ class CommandLine(Case):
         thread.join()
         self.assertIn("&lt;script&gt;", page)
         self.assertNotIn("<script>", page)
+
+class ManualRoute(Case):
+    def test_cli_claim_commit_complete_with_committed_config_and_human_flag(self):
+        init_repo(self.root, {"check.py": CHECK})
+        self.write_config([agent("A", ["a.txt"], ["a"])], {"a": command("a.txt")})
+        (self.root / ".harness" / ".gitignore").write_text("state.db*\nruns/\npackets/\ninbox/\nhandoffs/\noutbox.json\n")
+        gitops.git(self.root, "add", "-A")
+        gitops.git(self.root, *gitops.IDENTITY, "commit", "-qm", "adopt harness")
+        h = self.open()
+        h.trust("owner")
+
+        def cli(*args):
+            r = subprocess.run([sys.executable, str(REPO / "harness_run.py"), *args, "-C", str(self.root)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+
+        cli("task", "claim", "A", "--agent", "claude-1")
+        work = Path(h.live_claim("A")["worktree"])
+        (work / "a.txt").write_text("a\n", newline="\n")
+        gitops.git(work, "add", "a.txt")
+        gitops.git(work, *gitops.IDENTITY, "commit", "-qm", "a")
+        body = h.template("A")
+        body.update(requires_human=True, required_human_decisions=["pick a name"])
+        h.submit(body)
+        cli("checks", "verify", "A")
+        self.assertEqual(h.states()["A"], "AWAITING_APPROVAL")
+        h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], True, "owner")
+        self.assertEqual(h.states()["A"], "COMPLETED")
+        self.assertIn("1/1 accepted", cli("status"))
+
+    def test_task_complete_builds_the_handoff_from_git(self):
+        h = self.project([agent("A", ["a.txt"], ["a"])], {"a": command("a.txt")})
+        claim = h.claim("A", "gpt-1")
+        work = Path(claim["worktree"])
+        (work / "a.txt").write_text("a\n", newline="\n")
+        gitops.git(work, "add", "a.txt")
+        gitops.git(work, *gitops.IDENTITY, "commit", "-qm", "a")
+        r = subprocess.run([sys.executable, str(REPO / "harness_run.py"), "task", "complete", "A", "--agent",
+                            "gpt-1", "-C", str(self.root)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(h.states()["A"], "AWAITING_VERIFICATION")

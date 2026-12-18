@@ -1,7 +1,3 @@
-.harness/state.db*
-.harness/runs/
-.harness/packets/
-.harness/inbox/
-.harness/handoffs/
 __pycache__/
+*.egg-info/
 *.tmp
