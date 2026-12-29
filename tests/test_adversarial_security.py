@@ -38,6 +38,11 @@ r = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit"
 print(cfg.strip(), r.returncode, r.stderr[-200:])
 sys.exit(0 if r.returncode != 0 and "harness-signing-disabled" in cfg else 1)
 """
+LOOPBACK = """import socket, threading
+srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+t = threading.Thread(target=lambda: srv.accept()[0].sendall(b"hi")); t.start()
+c = socket.create_connection(srv.getsockname(), timeout=5); assert c.recv(2) == b"hi"; print("loopback ok")
+"""
 LEAK = """import os
 print("token is", os.environ.get("DEMO_TOKEN"))
 print("also ghp_" + "A" * 36)
@@ -241,15 +246,22 @@ class CommandManifest(Case):
         self.assertEqual(result["status"], "PASSED", h.executor.excerpt(result))
         self.assertTrue(result["record"]["network_enforced"])
 
+    @unittest.skipUnless(netns_prefix(), "no network namespace support on this machine")
+    def test_isolated_commands_still_have_a_private_loopback(self):
+        h = self.project([{"id": "S", "phase": "1", "type": "SCRIPT", "verify": ["l"]}],
+                         {"l": {"argv": ["{python}", "loop.py"]}}, files={"loop.py": LOOPBACK})
+        result = h.run_checks(["l"], {"main": self.root}, reuse=False)[0]
+        self.assertEqual(result["status"], "PASSED", h.executor.excerpt(result))
+
 
 class PublishingIsolation(Case):
     """SEC-03: neither a manifest command nor an agent process launched by the harness can push."""
 
     def remote(self):
         bare = self.tmp / "remote.git"
-        gitops.git(self.tmp, "init", "-q", "--bare", str(bare))
+        # Seeded by cloning, not pushing: this suite also runs as a harness command, where pushing is blocked.
+        gitops.git(self.tmp, "clone", "-q", "--bare", str(self.root), str(bare))
         gitops.git(self.root, "remote", "add", "origin", str(bare))
-        gitops.git(self.root, "push", "-q", "origin", "main")
         return bare, gitops.rev(bare, "refs/heads/main")
 
     def test_a_command_cannot_push_to_any_branch(self):

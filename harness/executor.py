@@ -182,20 +182,23 @@ _NETNS = None
 
 
 def netns_prefix():
-    """argv prefix that runs a program without network access, or None when unavailable here."""
+    """argv prefix that runs a program without network access (private loopback only), or None when this
+    machine cannot create an unprivileged network namespace."""
     global _NETNS
     if _NETNS is None:
         _NETNS = []
         exe = shutil.which("unshare") if platform.system() == "Linux" else None
+        helper = str(Path(__file__).with_name("netns_exec.py"))
+        probe = "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)"
         if exe:
-            for flags in (["--net", "--map-current-user"], ["-rn"]):
+            for flags in (["--net", "--map-current-user", "--keep-caps"], ["--net", "--map-current-user"], ["-rn"]):
+                prefix = [exe, *flags, "--", sys.executable, "-I", helper]
                 try:
-                    r = subprocess.run([exe, *flags, "--", sys.executable, "-c", "pass"], capture_output=True,
-                                       timeout=10)
+                    r = subprocess.run([*prefix, sys.executable, "-c", probe], capture_output=True, timeout=10)
                 except (OSError, subprocess.SubprocessError):
                     continue
                 if r.returncode == 0:
-                    _NETNS = [exe, *flags, "--"]
+                    _NETNS = prefix
                     break
     return _NETNS or None
 
