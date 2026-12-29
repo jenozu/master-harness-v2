@@ -1,0 +1,25 @@
+test_livelock_protection_still_stops_eventful_cycles_without_state_change (test_final_corrections.IM03Scheduler.test_livelock_protection_still_stops_eventful_cycles_without_state_change) ... ok
+test_qa03_f01_long_running_worker_then_downstream_without_a_second_start (test_final_corrections.IM03Scheduler.test_qa03_f01_long_running_worker_then_downstream_without_a_second_start) ... ok
+test_qa03_f03_pause_with_cancel_stops_and_reaps_the_worker (test_final_corrections.IM03Scheduler.test_qa03_f03_pause_with_cancel_stops_and_reaps_the_worker) ... ok
+test_qa03_f03_unconfirmed_termination_keeps_the_claim (test_final_corrections.IM03Scheduler.test_qa03_f03_unconfirmed_termination_keeps_the_claim) ... ok
+test_wall_time_budget_is_explicit_and_keeps_claims (test_final_corrections.IM03Scheduler.test_wall_time_budget_is_explicit_and_keeps_claims) ... ok
+test_contention_defers_without_spending_an_attempt (test_final_corrections.IM04Resources.test_contention_defers_without_spending_an_attempt) ... ok
+test_direct_check_runs_reserve_too (test_final_corrections.IM04Resources.test_direct_check_runs_reserve_too) ... ok
+test_distinct_resources_still_run_in_parallel (test_final_corrections.IM04Resources.test_distinct_resources_still_run_in_parallel) ... ok
+test_same_resource_is_serialized_without_failure (test_final_corrections.IM04Resources.test_same_resource_is_serialized_without_failure) ... ok
+test_tier_widened_checks_hold_their_reservation_while_running (test_final_corrections.IM04Resources.test_tier_widened_checks_hold_their_reservation_while_running) ... ok
+test_qa03_f04_done_cancelled_and_missing_prerequisites_block_dependents (test_final_corrections.IM05MigrationAndGraph.test_qa03_f04_done_cancelled_and_missing_prerequisites_block_dependents) ... ok
+test_qa03_f05_ordering_passes_through_an_empty_phase (test_final_corrections.IM05MigrationAndGraph.test_qa03_f05_ordering_passes_through_an_empty_phase) ... ok
+test_qa03_f05_phase_cycle_through_an_empty_phase_is_rejected (test_final_corrections.IM05MigrationAndGraph.test_qa03_f05_phase_cycle_through_an_empty_phase_is_rejected) ... ok
+test_conversion_is_a_valid_untrusted_draft (test_migration_v1.MigrationFromV1.test_conversion_is_a_valid_untrusted_draft) ... ok
+test_blocked_workstream_does_not_stop_others_and_nothing_accepts_early (test_scheduling.Scheduling.test_blocked_workstream_does_not_stop_others_and_nothing_accepts_early) ... ok
+test_cycles_missing_dependencies_and_bad_references_rejected (test_scheduling.Scheduling.test_cycles_missing_dependencies_and_bad_references_rejected) ... ok
+test_dependency_waits_for_required_state_and_stacks_candidates (test_scheduling.Scheduling.test_dependency_waits_for_required_state_and_stacks_candidates) ... ok
+test_independent_tasks_are_assigned_concurrently (test_scheduling.Scheduling.test_independent_tasks_are_assigned_concurrently) ... ok
+test_pending_human_task_satisfies_no_dependency (test_scheduling.Scheduling.test_pending_human_task_satisfies_no_dependency) ... ok
+test_phase_dependencies_order_whole_phases (test_scheduling.Scheduling.test_phase_dependencies_order_whole_phases) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 9.245s
+
+OK
