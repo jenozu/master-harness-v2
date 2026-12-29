@@ -62,6 +62,7 @@ executable and toolchain binaries, file mode changes, older key policies.
 | Run | SHA | Result | Action |
 |---|---|---|---|
 | 52596490080 | `b146baa` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, **windows 3.12 ❌** (1 of 169: `test_qa03_f01_long_running_worker…`: 300 waits, expected > 500), macOS queued | test defect: the fixture adapter counted *status calls*, which differ per platform, instead of scheduler waits; fixed to count waits (assertion unchanged); IM.03 module re-run locally |
-| second run (authorized by the failure on a mandatory platform) | final SHA | see PR #1 description and `HANDOFF.json` | — |
+| 52598307778 | `f43fc67` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, the IM.03 fix ✅ on Windows, **windows 3.12 ❌** (1 of 169: `test_distinct_resources_still_run_in_parallel`, which had passed on Windows in run 52596490080), macOS queued | timing-flaky test: it asserted wall-clock overlap of two 0.7 s sleeps; a slow runner can start the second process later than that. Replaced by a deterministic rendezvous (each check waits for the other's start marker). Code unchanged |
+| third run (authorized by the second failure on a mandatory platform) | final SHA | see PR #1 description and `HANDOFF.json` | — |
 
-The second hosted run is the only additional comprehensive run; its justification is the Windows failure above.
+Each additional hosted run is justified by the failure in the row above it; no run was made without one.

@@ -389,6 +389,15 @@ try:
 finally:
     os.close(fd); os.unlink(p)
 """
+RENDEZVOUS = """import pathlib, sys, time
+mine, other = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+mine.write_text("started")
+deadline = time.time() + 60
+while not other.exists():  # passes only if the other check is running at the same time
+    if time.time() > deadline:
+        print("NO_OVERLAP", flush=True); sys.exit(1)
+    time.sleep(0.05)
+"""
 HOLDS = """import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 rows = db.execute("SELECT name FROM resource_reservations").fetchall()
@@ -424,10 +433,19 @@ class IM04Resources(Case):
         self.assertTrue(a1 <= b0 or b1 <= a0, "the two runs did not overlap")
 
     def test_distinct_resources_still_run_in_parallel(self):
-        h, result = self.two_tasks("db-one", "db-two")
-        self.assertEqual(result["outcome"], "complete", result)
-        (a0, a1), (b0, b1) = self.interval("a.log"), self.interval("b.log")
-        self.assertTrue(a0 < b1 and b0 < a1, "independent resources overlapped in time")
+        # Deterministic: each check waits for the other's start marker, so both pass only if they overlapped.
+        a_mark, b_mark = self.tmp / "a.started", self.tmp / "b.started"
+        cmds = {"a": {"argv": ["{python}", "meet.py", str(a_mark), str(b_mark)], "resources": ["db-one"],
+                      "timeout": 120},
+                "b": {"argv": ["{python}", "meet.py", str(b_mark), str(a_mark)], "resources": ["db-two"],
+                      "timeout": 120}}
+        h = self.project([agent("A", ["a.txt"], ["a"], max_attempts=1), agent("B", ["b.txt"], ["b"], max_attempts=1)],
+                         cmds, files={"meet.py": RENDEZVOUS})
+        self.implement(h, "A", "first", {"a.txt": "a\n"})
+        self.implement(h, "B", "second", {"b.txt": "b\n"})
+        from harness.scheduler import Scheduler
+        result = Scheduler(h, {}, log=lambda *_: None).run()
+        self.assertEqual(result["outcome"], "complete", [h.executor.excerpt(r) for r in h.store.all("SELECT * FROM runs")])
 
     def test_contention_defers_without_spending_an_attempt(self):
         h = self.project([agent("A", ["a.txt"], ["db"], max_attempts=1)],
