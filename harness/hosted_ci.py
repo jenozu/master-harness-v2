@@ -35,7 +35,7 @@ class FileSource:
 
     def observe(self, sha, branch=None):
         data = read_json(self.path)
-        snap = data.get(sha) if sha in data else data
+        snap = data.get(sha) or {}  # results must be keyed by the exact commit (D11)
         return {"check_runs": snap.get("check_runs", []), "statuses": snap.get("statuses", []),
                 "required_by_rules": snap.get("required_by_rules")}
 
@@ -129,9 +129,13 @@ def evaluate(sha, required, observed, require_rules=False):
         if not matching and not stat:
             reasons.append(f"{name}: missing")
             continue
-        wrong_sha = [r for r in matching if r.get("head_sha") not in (None, sha)]
+        wrong_sha = [r for r in matching if r.get("head_sha") != sha]
         if wrong_sha:
-            reasons.append(f"{name}: reported for a different commit")
+            reasons.append(f"{name}: reported for a different (or unrecorded) commit")
+            continue
+        bad_status = [s for s in stat if s.get("state") != "success"]
+        if bad_status:
+            reasons.append(f"{name}: commit status {bad_status[0].get('state')}")
             continue
         if matching:
             latest = max(matching, key=lambda r: r.get("id") or 0)
@@ -139,8 +143,6 @@ def evaluate(sha, required, observed, require_rules=False):
                 reasons.append(f"{name}: {latest.get('status') or 'pending'}")
             elif latest.get("conclusion") not in OK_CONCLUSIONS:
                 reasons.append(f"{name}: {latest.get('conclusion') or 'no conclusion'}")
-        if stat and not matching and stat[0].get("state") != "success":
-            reasons.append(f"{name}: status {stat[0].get('state')}")
     return (ELIGIBLE if not reasons else BLOCKED), reasons, effective
 
 
@@ -154,6 +156,9 @@ def gate(h, sha, repository=None, task_id=None, force=False):
     if not force:
         prior = h.store.one("SELECT * FROM release_checks WHERE sha=? AND repository=? ORDER BY id DESC LIMIT 1",
                             sha, repo)
+        if prior and (set(json.loads(prior["required"])) < set(required) or
+                      prior["source"] != hosted.get("type", "none")):
+            prior = None  # requirements or source changed: never reuse an older answer (D10)
         if prior and prior["verdict"] == ELIGIBLE:
             return {"verdict": ELIGIBLE, "reasons": [], "record": prior["id"], "cached": True}
         if prior:
@@ -169,6 +174,8 @@ def gate(h, sha, repository=None, task_id=None, force=False):
         verdict, reasons, effective = evaluate(sha, required, observed, bool(cfg.get("require_branch_rules")))
     except HarnessError as e:
         verdict, reasons, effective = BLOCKED, [f"hosted CI unavailable: {e}"], required
+    if verdict == ELIGIBLE and not set(required) <= set(effective):
+        verdict, reasons = BLOCKED, ["internal: required checks were not all evaluated"]
     with h.store.tx() as c:
         rid = c.execute("INSERT INTO release_checks(task_id,repository,sha,source,required,observed,verdict,reasons,"
                         "created) VALUES(?,?,?,?,?,?,?,?,?)",

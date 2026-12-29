@@ -19,8 +19,10 @@ class EvidenceValidator:
     def __init__(self, harness):
         self.h = harness
 
-    def problems(self, run, task_id, checkpoints, command_id=None):
-        """Why one run cannot serve as evidence for `checkpoints` (empty list: it can)."""
+    def problems(self, run, task_id, checkpoints, command_id=None, trees=None, exact=False):
+        """Why one run cannot serve as evidence for `checkpoints` (empty list: it can). With `trees`, a run from
+        another commit still counts when its evidence key equals the key for `checkpoints` (inputs-scoped
+        reuse); without them the commit must match exactly."""
         ex = self.h.executor
         if run is None:
             return ["run does not exist"]
@@ -32,10 +34,19 @@ class EvidenceValidator:
         if run["dirty"]:
             out.append(f"run-{run['id']:06d} ran on uncommitted changes")
         recorded = json.loads(run["checkpoints"])
-        for repo, sha in checkpoints.items():
-            if recorded.get(repo) != sha:
-                out.append(f"run-{run['id']:06d} ran on {repo}@{str(recorded.get(repo))[:12]}, "
-                           f"not {sha[:12]}")
+        mismatch = [repo for repo, sha in checkpoints.items() if recorded.get(repo) != sha]
+        if mismatch and trees and command_id in self.h.project.commands:
+            from .executor import evidence_key
+            try:
+                same = evidence_key(self.h.project, command_id, {r: checkpoints[r] for r in recorded if r in checkpoints},
+                                    trees, exact) == run["key"] and set(recorded) <= set(checkpoints)
+            except HarnessError:
+                same = False
+            if same:
+                mismatch = []
+        for repo in mismatch:
+            out.append(f"run-{run['id']:06d} ran on {repo}@{str(recorded.get(repo))[:12]}, "
+                       f"not {checkpoints[repo][:12]}")
         record = json.loads(run["record"]) if isinstance(run["record"], str) else run["record"]
         command = self.h.project.commands.get(run["command_id"])
         from .executor import definition_hash
@@ -52,11 +63,18 @@ class EvidenceValidator:
         return self.h.store.one("SELECT * FROM runs WHERE id=?", run_id)
 
 
-def snapshot(trees):
-    """{repo: head} plus dirty files for every checkout."""
+def snapshot(trees, allowed_ignored=None):
+    """{repo: head} plus dirty files for every checkout. With `allowed_ignored` (a list), ignored files other
+    than known caches and those globs count as dirty too: verification must see only the commit."""
     heads = {repo: gitops.rev(path) for repo, path in trees.items()}
-    dirty = {repo: gitops.dirty_files(path) for repo, path in trees.items()}
-    return heads, {r: d for r, d in dirty.items() if d}
+    dirty = {}
+    for repo, path in trees.items():
+        found = gitops.dirty_files(path)
+        if allowed_ignored is not None:
+            found += [f"{f} (ignored)" for f in gitops.ignored_files(path, allowed_ignored)]
+        if found:
+            dirty[repo] = found
+    return heads, dirty
 
 
 def record(h, tid, head, checkpoints, commands, results, verdict):
@@ -89,7 +107,7 @@ def revalidate(h, tid):
     checkpoints = json.loads(v["checkpoints"])
     try:
         trees = h.checkpoints_for(tid, create=False)
-        heads, dirty = snapshot(trees)
+        heads, dirty = snapshot(trees, h.project.security.get("allowed_ignored", []))
     except HarnessError as e:
         return out + [f"cannot inspect the candidate worktree: {e}"]
     if dirty:
@@ -109,9 +127,10 @@ def revalidate(h, tid):
             continue
         if not command["mandatory"]:
             continue
-        repo = command["repository"] or spec["repository"]
-        relevant = {repo: checkpoints[repo]} if repo in checkpoints else checkpoints
-        out += validator.problems(validator.run(rid) if rid else None, tid, relevant, cid)
+        run = validator.run(rid) if rid else None
+        relevant = {r: checkpoints[r] for r in (json.loads(run["checkpoints"]) if run else {}) if r in checkpoints} \
+            or checkpoints
+        out += validator.problems(run, tid, relevant, cid, trees, spec["tier"] >= 4)
     return out
 
 

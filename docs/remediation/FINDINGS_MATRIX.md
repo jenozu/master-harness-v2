@@ -79,3 +79,10 @@ Python 3.13 and 3.10); **hosted** = GitHub Actions run (see `HOSTED_CI.md`); **s
 | Cross-provider continuation from persisted state | `ProviderContinuation.test_claude_exhausted_then_codex_resumes_from_persisted_state_alone` |
 | Unauthorized direct pushes to main | `PublishingIsolation.*` |
 | Recovery without repeating valid work | `Progress.test_restart_repeats_no_valid_work` |
+
+## Defects found by independent verification (round 1, at `3edd68b`)
+The independent verifier confirmed 14 further defects (D1–D14, two HIGH) in the first remediation, several of
+them weaknesses in the fixes above (SEC-03 push URL forms, SEC-07 pinning coverage, COR-01 ignored files,
+COR-06 integration worktrees, COR-07 inputs-scoped reuse, SEC-06 cache/SHA handling, the review path for
+COR-10's "tier 4 runs every mandatory check"). All are fixed with regression tests; see
+`INDEPENDENT_VERIFICATION.md`. The "Resolved" statuses above hold only together with those fixes.

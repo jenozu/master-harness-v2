@@ -104,13 +104,14 @@ def inside(root, relative) -> Path:
     return target
 
 
-def path_match(path: str, pattern: str) -> bool:
-    """Repo-relative glob: ** spans folders, * stays within one. Case-insensitive."""
-    return _segments(tuple(_norm(path).split("/")), tuple(_norm(pattern).split("/")))
+def path_match(path: str, pattern: str, fold=True) -> bool:
+    """Repo-relative glob: ** spans folders, * stays within one. Case-insensitive unless fold=False."""
+    return _segments(tuple(_norm(path, fold).split("/")), tuple(_norm(pattern, fold).split("/")))
 
 
-def _norm(p: str) -> str:
-    p = p.replace("\\", "/").strip("/").casefold()
+def _norm(p: str, fold=True) -> str:
+    p = p.replace("\\", "/").strip("/")
+    p = p.casefold() if fold else p
     while p.startswith("./"):
         p = p[2:]
     return p

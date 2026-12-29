@@ -46,7 +46,7 @@ PASSED, FAILED, TIMEOUT, CANCELLED, INTERRUPTED, INFRA = (
 SCRIPT_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".ps1", ".rb", ".pl", ".php", ".bat", ".cmd")
 INTERPRETERS = {"{python}", "python", "python3", "py", "node", "deno", "bun", "ruby", "perl", "php"}
 PUSH_DISABLED = "harness-push-disabled://blocked/"
-PUSH_PREFIXES = ["https://", "http://", "ssh://", "git://", "git@", "file://", "/", ".", "~"] + \
+PUSH_PREFIXES = ["", "https://", "http://", "ssh://", "git://", "git@", "file://", "/", ".", "~"] + \
     [f"{d}:" for d in string.ascii_uppercase] + [f"{d}:" for d in string.ascii_lowercase] + ["\\\\"]
 
 
@@ -137,25 +137,88 @@ def resolve(command, cwd, path_env=None):
     return shutil.which(first, path=path_env if path_env is not None else safe_path(os.environ.get("PATH", "")))
 
 
-def script_files(command):
-    """Repo-relative script paths a command executes, pinned automatically unless pin_scripts is false."""
-    if command.get("pin_scripts") is False:
-        return list(command["pinned_files"])
-    argv = command["argv"]
+# Interpreter options that take a value (the value is not the script), and options that load extra code.
+VALUE_OPTS = {"python": {"-W", "-X", "--check-hash-based-pycs"},
+              "node": {"-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions",
+                       "--env-file", "--input-type", "--title", "--max-old-space-size"},
+              "ruby": {"-r", "-I"}, "perl": {"-I", "-M"}, "deno": {"--config", "--import-map"}, "bun": {"-r", "--preload"}}
+PRELOAD_OPTS = {"node": {"-r", "--require", "--import", "--loader", "--experimental-loader"},
+                "bun": {"-r", "--preload"}, "ruby": {"-r"}}
+
+
+def interpreter(first):
+    """Normalised interpreter name for argv[0] (python3.13 -> python, py -> python), or None."""
+    if first == "{python}":
+        return "python"
+    name = re.sub(r"\.(exe|cmd|bat)$", "", first.replace("\\", "/").rsplit("/", 1)[-1].lower())
+    name = re.sub(r"[\d.]+$", "", name) or name
+    name = {"py": "python", "pythonw": "python", "nodejs": "node"}.get(name, name)
+    return name if name in {"python", "node", "deno", "bun", "ruby", "perl", "php"} else None
+
+
+def _relative(arg):
+    a = arg.replace("\\", "/")
+    return bool(a) and not os.path.isabs(a) and ":" not in a and ".." not in a.split("/")
+
+
+def script_files(command, root=None):
+    """Repo-relative files a command executes, pinned by hash at trust time unless pin_scripts is false.
+
+    Covers: a relative program path; an interpreter's script argument (after any options, including options
+    that take a value); preload files (`node --require x.js`); and `-m module` when the module is a file of
+    the repository (`root` given). Paths are included even when they do not exist yet, so a missing trusted
+    copy is detected."""
     found = list(command["pinned_files"])
+    if command.get("pin_scripts") is False:
+        return sorted(set(f.replace("\\", "/") for f in found))
+    argv = command["argv"]
     first = argv[0]
-    if ("/" in first or "\\" in first) and not os.path.isabs(first):
-        found.append(first)
-    elif first.lower().rsplit("/", 1)[-1] in INTERPRETERS or first == "{python}":
-        for arg in argv[1:]:
-            if arg.startswith("-"):
-                if arg in ("-m", "-c", "-e"):
-                    break
-                continue
-            if arg.lower().endswith(SCRIPT_EXT) and not os.path.isabs(arg) and ".." not in arg.replace("\\", "/").split("/"):
-                found.append(arg)
+    kind = interpreter(first)
+    if kind is None:
+        if ("/" in first or "\\" in first) and _relative(first):
+            found.append(first)
+        return sorted(set(f.replace("\\", "/") for f in found))
+    i = 1
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            if i + 1 < len(argv) and _relative(argv[i + 1]):
+                found.append(argv[i + 1])
             break
+        if arg in ("-c", "-e", "--eval", "-p", "--print"):
+            break
+        if arg == "-m" and kind == "python":
+            module = argv[i + 1] if i + 1 < len(argv) else ""
+            base = module.replace(".", "/")
+            for cand in (f"{base}.py", f"{base}/__main__.py"):
+                if root is not None and _relative(cand) and (Path(root) / cand).is_file():
+                    found.append(cand)
+            break
+        if arg in PRELOAD_OPTS.get(kind, ()):
+            if i + 1 < len(argv) and _relative(argv[i + 1]) and not argv[i + 1].startswith("-"):
+                found.append(argv[i + 1])
+            i += 2
+            continue
+        if arg in VALUE_OPTS.get(kind, ()):
+            i += 2
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        if _relative(arg):  # the script, whatever its extension
+            found.append(arg)
+        break
     return sorted(set(f.replace("\\", "/") for f in found))
+
+
+def python_safe_flag(command, exe):
+    """Run a Python *script* so its own folder is not searched first for imports (D4): a committed
+    `pathlib.py` beside a pinned script must not replace the stdlib module. -P needs 3.11; -I on 3.10."""
+    if not exe or os.path.normcase(os.path.realpath(exe)) != os.path.normcase(os.path.realpath(sys.executable)):
+        return []
+    if "-m" in command["argv"][1:]:
+        return []
+    return ["-P"] if sys.version_info >= (3, 11) else ["-I"]
 
 
 def _normalized_sha(path):
@@ -164,7 +227,7 @@ def _normalized_sha(path):
 
 def pin_hashes(command, control_root):
     out = {}
-    for rel in script_files(command):
+    for rel in script_files(command, control_root):
         try:
             p = inside(control_root, rel)
         except Refused:
@@ -308,7 +371,9 @@ class Executor:
             here = inside(primary, rel)
             if not here.is_file() or _normalized_sha(here) != digest:
                 raise Refused(f"pinned script '{rel}' differs from the trusted copy; command not run")
-        for rel in script_files(command):
+        control = self.project.repo_path(command["repository"]) if command["repository"] else \
+            self.project.repo_path(next(iter(self.project.repos)))
+        for rel in script_files(command, control):
             if rel not in (pins or {}) and self.trust:
                 raise Refused(f"script '{rel}' of command '{command_id}' has no trusted copy; re-trust")
         trusted_exe = self.trust.get("executables", {}).get(command_id)
@@ -384,7 +449,8 @@ class Executor:
             elif not command["network"] and mode == "required" and not prefix:
                 reason = "network isolation is required by policy but is not available on this machine"
             else:
-                status, code, reason = self._spawn([*(prefix or []), exe, *command["argv"][1:]], cwd, env,
+                status, code, reason = self._spawn([*(prefix or []), exe, *python_safe_flag(command, exe),
+                                                    *command["argv"][1:]], cwd, env,
                                                    command, out, err, secrets, run_id, record)
         except KeyboardInterrupt:
             self._finish(run_id, INTERRUPTED, None, record, out, err, "interrupted by user")

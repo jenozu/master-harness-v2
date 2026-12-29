@@ -1,0 +1,11 @@
+token in handoffs.body : 0
+token in tasks.note    : 1
+token in events.data   : 1
+token in approvals     : 1
+token in export        : False
+after blocked handoff, token in tasks.note: 1
+packet: TypeError 'NoneType' object is not subscriptable
+----------------------------------------------------------------------
+Ran 1 test in 0.457s
+
+OK

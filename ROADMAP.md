@@ -38,7 +38,10 @@ graph LR
 - [x] Section 33 comparison (`docs/COMPARISON.md`)
 - [x] G1 Published; draft PR #1, unmerged (repository public by owner's choice)
 - [x] G2 Hosted CI on Windows, Linux, macOS: 55/55 each
-- [ ] G3 Independent audit (`docs/AUDIT_ASSIGNMENT.md`); may start locally before G1/G2
+- [x] G3 Independent audit (`audit/independent-comparison` @ `5bfe353`): received 2026-12-18
+- [x] G3a Audit remediation MH2-R00..R13 (`docs/remediation/REMEDIATION_CHECKLIST.md`), regression tests for every
+  confirmed finding, independent verification, hosted CI at the exact remediation SHA
+- [ ] G3b Independent reassessment (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
 - [ ] G4 Real-agent trial (owner-initiated)
 - [ ] G5 Owner acceptance
 

@@ -1,0 +1,6 @@
+pins: ['check.py']
+verify: PASSED state: COMPLETED approvals: []
+----------------------------------------------------------------------
+Ran 1 test in 0.369s
+
+OK

@@ -65,6 +65,8 @@ def move(store, task_id, to, actor=O, role=None, note=None, **fields):
             note = ""
         fields.update(state=to, updated=iso())
         if note is not None:
+            from .executor import known_secrets, redact
+            note = redact(note, known_secrets())
             fields["note"] = note
         cols = ",".join(f"{k}=?" for k in fields)
         c.execute(f"UPDATE tasks SET {cols} WHERE id=?", (*fields.values(), task_id))

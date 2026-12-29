@@ -82,7 +82,7 @@ class Scheduler:
             if row["state"] == "READY" and spec["type"] == "SCRIPT":
                 work.append((self.h.execute_script, tid))
             elif row["state"] == "AWAITING_VERIFICATION" and not self.h.live_claim(tid) \
-                    and not (spec["review"] and (row["checks_passed"] or not spec["verify"])):
+                    and not (spec["review"] and row["checks_passed"]):
                 work.append((self.h.verify, tid))
         return work
 
@@ -155,7 +155,7 @@ class Scheduler:
         queue = []
         for tid, spec, row in self._rows():
             if row["state"] == "AWAITING_VERIFICATION" and spec["review"] and not h.live_claim(tid) \
-                    and (row["checks_passed"] or not spec["verify"]):
+                    and row["checks_passed"]:
                 queue.append((0, tid, spec, row))
             elif row["state"] == "READY" and spec["type"] in ("AGENT", "HYBRID", "REVIEW"):
                 queue.append((1, tid, spec, row))

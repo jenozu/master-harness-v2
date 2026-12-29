@@ -191,7 +191,8 @@ class Store:
         with self.tx() as c:
             last = c.execute("SELECT hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
             prev = last[0] if last else ""
-            at, body = iso(), canonical(data)
+            from .executor import redact_obj
+            at, body = iso(), canonical(redact_obj(data))
             digest = sha([prev, at, actor, kind, task_id, body])
             c.execute("INSERT INTO events(at,actor,kind,task_id,data,prev,hash) VALUES(?,?,?,?,?,?,?)",
                       (at, actor, kind, task_id, body, prev, digest))
@@ -275,9 +276,33 @@ def check_database(path):
         probe.close()
 
 
-def restore(store, backup):
-    """Replace the live database with a validated backup. The current file is kept beside it first."""
+def backup_identity(path):
+    """(project_id, owner public key) recorded in a database file."""
+    probe = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    try:
+        meta = dict(probe.execute("SELECT key, value FROM meta").fetchall())
+        record = json.loads(meta.get("trust_record", "null")) or {}
+        return (record.get("record") or {}).get("project"), json.loads(meta.get("owner_public", "null"))
+    except sqlite3.Error:
+        return None, None
+    finally:
+        probe.close()
+
+
+def restore(store, backup, project_id=None, owner_public=None):
+    """Replace the live database with a validated backup of the same project and owner key (D6).
+    The current file is kept beside it first."""
     problems = check_database(backup)
+    if project_id is None:  # default: the identity of the database being replaced
+        current = store.get_meta("trust_record") or {}
+        project_id = (current.get("record") or {}).get("project")
+        owner_public = owner_public or store.get_meta("owner_public")
+    if not problems and project_id is not None:
+        their_project, their_owner = backup_identity(backup)
+        if their_project not in (None, project_id):
+            problems.append(f"backup belongs to project {their_project!r}, not {project_id!r}")
+        if owner_public and their_owner and their_owner != owner_public:
+            problems.append("backup is bound to a different owner key")
     if problems:
         raise HarnessError("backup rejected: " + "; ".join(problems))
     keep = store.backup(store.path.with_name(f"{store.path.name}.before-restore.{iso().replace(':', '')}.bak"))

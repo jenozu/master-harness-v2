@@ -1,0 +1,12 @@
+/tmp/repro/r04b_push_end_to_end.py:10: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/hv2-oc9jlg06/app/.harness/runs/run-000001/stderr.log' mode='r' encoding='utf-8'>
+  print("run:", r["status"], "| stderr:", open(h.project.dir / r["record"]["stderr"]["path"]).read().strip())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+run: PASSED | stderr: fatal: expected 'acknowledgments', received 'packfile'
+warning: push negotiation failed; proceeding anyway with push
+To sub/../../remote.git
+ * [new branch]      HEAD -> agent-branch
+agent-branch in remote: True
+----------------------------------------------------------------------
+Ran 1 test in 0.258s
+
+OK

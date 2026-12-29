@@ -1,0 +1,11 @@
+/tmp/repro/r10_integration_worktree_adopted.py:10: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/iv/tests/support.py' mode='r' encoding='utf-8'>
+  init_repo(api, {"server.txt": "BUG\n", "check.py": open("/tmp/iv/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+api baseline: 39ae57bc42f4  planted integration head: f21bb2b3b9d4
+verify: PASSED state: COMPLETED
+verified checkpoints: {"api":"f21bb2b3b9d4223b607b74c0f3d7fc9b143b869e","main":"5fbfeb7016cfd6041bcc55cb48bfd809ead4b5e5"}
+api baseline server.txt still: BUG
+----------------------------------------------------------------------
+Ran 1 test in 0.702s
+
+OK

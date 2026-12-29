@@ -35,11 +35,14 @@ detectable (the key fingerprint is shown by `harness owner show`, `doctor`, `tru
 | Only manifest commands run; no shell, no inline code (`-c`, `-e`, `eval`, including `{python} -c`) | Enforced | `test_indirect_execution_routes_are_refused` |
 | Indirect execution refused at validation: shells and wrappers, `npx`/`uvx`/`curl`-style downloaders without `network: true`, git except read-only subcommands, `-c` git config overrides, loader variables (`LD_*`, `DYLD_*`, `PYTHONPATH`, `NODE_OPTIONS`, `GIT_*`, `SSH_*`, `PATH`…) in `env` or `env_passthrough` | Enforced | same |
 | The executable a command resolves to must equal the one recorded at trust time; PATH loses empty, relative and project/worktree entries | Enforced | `test_a_planted_executable_is_not_run`, `test_relative_and_project_path_entries_are_ignored` |
-| Script files a command runs (`{python} check.py`, `./run.sh`) are pinned by content hash at trust time; a candidate that edits them cannot run them | Enforced | `test_a_candidate_cannot_pass_by_weakening_its_verification_script` |
+| Script files a command runs are pinned by content hash at trust time: a relative program path, an interpreter's script argument after any options (including value options such as `-W`, `-X`), versioned interpreters (`python3.13`), extension-less scripts, preload files (`node --require x.js`), and `-m module` when the module is a repository file. A candidate that edits them cannot run them | Enforced for the command's own entry files | `test_a_candidate_cannot_pass_by_weakening_its_verification_script`, `test_d3_pinning_covers_options_versions_modules_preloads` |
+| Pinned Python scripts run in safe-path mode (`-P`, or `-I` on 3.10), so a committed `pathlib.py` beside the script cannot replace an imported module | Enforced for `{python} script.py` commands | `test_d4_a_committed_module_cannot_shadow_a_pinned_scripts_imports` |
+| **Not pinned:** modules a pinned script imports from the repository, and code run by test runners (`-m unittest`, `pytest`, `npm test`) — that is the candidate's own code under test. Put trusted helpers under `security.protected_paths` so changing them needs a `protected-change` approval | Residual | — |
 | A candidate that changes protected paths (`.harness/**`, `.github/**`, pinned scripts, plus `security.protected_paths`) needs a signed `protected-change` approval before acceptance, however green its tests | Enforced | `test_changing_protected_files_needs_the_owner` |
 | Commands with `network: true` or `requires_credentials: true` run only with a `run-command` authorization for that command id | Enforced | `test_network_or_credential_commands_need_explicit_authorization` |
 | `network: false` runs inside a Linux network namespace when the kernel allows unprivileged namespaces; the run record says `network_enforced: true/false`. `security.network_isolation: "required"` refuses to run when it is unavailable | Enforced on supporting Linux; **recorded but not enforced** on Windows, macOS and Linux hosts that restrict user namespaces | `test_network_false_is_enforced_where_the_kernel_allows` (skips where unavailable) |
-| Git run by a command cannot use credential helpers, askpass or ssh, and every push URL is rewritten to an unusable scheme | Enforced for git (including git spawned by a command's scripts) | `test_a_command_cannot_push_to_any_branch` |
+| Git run by a command (and git started by its scripts, which inherit the environment) cannot use credential helpers, askpass, ssh or signing programs, and **every** push URL is rewritten to an unusable scheme (an empty `pushInsteadOf` prefix, so relative and unusual URL forms are covered) | Enforced against inherited-environment git | `test_a_command_cannot_push_to_any_branch`, `test_d5_relative_push_urls_are_rewritten_too`, `test_a_command_cannot_sign_with_the_owners_key` |
+| Code that deliberately rewrites its own environment (e.g. an agent-written test that clears `GIT_CONFIG_*` and calls git by absolute path) can push with your normal git configuration | **Cooperative / residual** — same-OS-user code. Server-side branch protection (O-02) and a separate OS account without credentials (O-01) are the enforcement | reproduced by the independent verifier (r13) |
 | `security.isolate_home: true` gives commands without `requires_credentials` a scratch HOME | Enforced when enabled (off by default because many toolchains cache in HOME) | — |
 | Leftover process groups of a finished command are killed; a group that outlives a crashed scheduler is reported as an orphan and its task is not re-verified until it ends | Enforced on POSIX; on Windows the child process identity is tracked, grandchildren may escape | `test_crash_mid_execution_resumes_without_false_pass_or_duplicates` |
 
@@ -49,13 +52,17 @@ detectable (the key fingerprint is shown by `harness owner show`, `doctor`, `tru
 |---|---|
 | A process adapter starts the agent with a reduced environment, git push/credential isolation and its session identity | **Cooperative.** The agent controls its own subprocesses and can unset these variables. It stops accidental pushes; server-side branch protection is what prevents a determined push. Test: `test_an_agent_process_is_started_without_push_or_credentials_and_its_log_is_redacted` |
 | Agent output reaches disk only through the redacting writer | Enforced for what the harness writes |
-| Handoffs, exports and context packets are redacted before storage | Enforced (pattern- and value-based) |
+| Handoffs, exports, context packets, task notes, the event log and approval reasons are redacted before storage | Enforced (pattern- and value-based) — `test_d8_secrets_from_a_handoff_are_redacted_everywhere` |
 | Handoffs must match the live claim, its session, generation, worktree, phase and real git state; evidence must be a passing, untampered run at the submitted head | Enforced (`test_adversarial_integrity.Handoffs`, `Evidence`) |
 
 ## Evidence and acceptance integrity (COR-01, COR-07, SEC-06)
 
 - Each finished run has a digest over its row; the digest is also written into the hash-chained event log.
   Reuse and acceptance recompute it, and check that log files still match their hashes.
+- A candidate with ignored, untracked files other than known caches (`__pycache__`, `node_modules`, `.venv`,
+  …; extend with `security.allowed_ignored`) is not verified: an ignored file can change what a check sees.
+- An independent review never replaces deterministic checks: a reviewer can claim only after the checks
+  (declared, tier- and impact-widened) passed at the exact head.
 - A task is VERIFIED only through an immutable `verifications` row bound to the exact head, every repository
   checkpoint, the trust hash, the command list and the passing run ids. HEADs are snapshotted before and after
   checks; a commit or dirty file appearing during checks discards the result.
@@ -64,7 +71,12 @@ detectable (the key fingerprint is shown by `harness owner show`, `doctor`, `tru
 - Release checkpoints (tier 4 or `release: true`) with `ci.required_hosted_checks` additionally need every
   required hosted check to report `success` **for that exact SHA**. Missing, pending, skipped, cancelled,
   neutral, failed or wrong-SHA results, an unreadable source, and (with `ci.require_branch_rules`) unknown
-  branch rules all block. The harness never pushes, merges or triggers workflows.
+  branch rules all block. Results must be keyed by the exact commit; a cached answer is not reused when the
+  required list or the source changes. A tier-4 task in a project **without** `ci.required_hosted_checks` is
+  accepted on local checks and records a `release_gate_not_configured` event — configure hosted checks for
+  real release checkpoints. The harness never pushes, merges or triggers workflows.
+- Approvals are void once the trusted configuration changes; `restore` accepts only a backup of the same
+  project bound to the same owner key; integration worktrees must be exactly where the harness left them.
 
 ## Not protected (residual risk)
 

@@ -1,0 +1,2 @@
+absolute-path push after the script removes GIT_CONFIG_*: exit 0  * [new branch]      HEAD -> envreset
+with isolation env intact + -c: exit 128

@@ -13,7 +13,7 @@ All in `<project>/.harness/`. Changing any of the three files requires `harness 
 | `shared_resources` | `{name: [globs]}`; any task touching them holds the name exclusively |
 | `components` | `{name: {paths, depends_on, checks, integration_checks, repository}}` for impact planning |
 | `ci` | `docs_paths`, `docs_checks`, `broad_paths`, `always_checks`, `required_hosted_checks`, `local_equivalent` (planner only; never replaces a hosted check at release), `hosted_source` (`{"type": "github", "repository": "owner/name", "branch": "main"}` or `{"type": "file", "path": "..."}`), `require_branch_rules` (unknown rules block release), `poll_seconds` (600) |
-| `security` | `network_isolation` (`best-effort` default, `required`, `off`), `isolate_home` (false), `protected_paths` (added to `.harness/**`, `.github/**`, `harness.json`, `**/.gitattributes`) |
+| `security` | `network_isolation` (`best-effort` default, `required`, `off`), `isolate_home` (false), `allowed_ignored` (globs of ignored files a candidate may contain, beyond the built-in caches), `protected_paths` (added to `.harness/**`, `.github/**`, `harness.json`, `**/.gitattributes`) |
 | `contracts` | `{name: {provider: {repository, file}, consumers: {repo: file}, match: exact|major}}`; version files are JSON with `version` or plain text |
 | `approvals.preauthorized` | `[{operation, target, expires_at, checkpoint}]`; `target` is a task-id glob; counts only while trusted |
 | `adapters`, `routing` | see PROVIDER_ADAPTERS; `routing` maps a task's `complexity` to adapter names |

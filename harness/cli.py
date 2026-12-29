@@ -197,7 +197,7 @@ def cmd_next(a, h):
     ready = [{"task": t, "type": h.project.tasks[t]["type"], "title": h.project.tasks[t]["title"]}
              for t, s in h.states().items() if s == "READY" and t in h.project.tasks]
     review = [t for t, s in h.states().items() if s == "AWAITING_VERIFICATION" and h.project.tasks[t]["review"]
-              and not h.live_claim(t)]
+              and h.task(t)["checks_passed"] and not h.live_claim(t)]
     open_claims = h.store.all("SELECT task_id,agent_id,generation FROM claims WHERE status='active'")
     for c in open_claims:
         c["packet"] = str(h.project.dir / "packets" / f"{c['task_id']}-g{c['generation']}.md")
@@ -410,7 +410,7 @@ def cmd_restore(a, h):
     if problems:
         raise Refused("backup rejected: " + "; ".join(problems))
     owner_key()
-    kept = restore(h.store, a.file)
+    kept = restore(h.store, a.file, h.project.id, h.store.get_meta("owner_public"))
     print(f"restored {a.file}; previous database kept at {kept}. Run `harness reconcile`.")
 
 

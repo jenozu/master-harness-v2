@@ -40,6 +40,23 @@ def dirty_files(cwd):
     return [f for f in files if not f.startswith(".harness/")]
 
 
+# Caches that may sit ignored in a worktree without influencing which commit is verified.
+IGNORED_OK = ["**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**", "**/.mypy_cache/**", "**/.ruff_cache/**",
+              "**/node_modules/**", "**/.venv/**", "**/venv/**", "**/.tox/**", "**/.nox/**", "**/.cache/**",
+              "**/.DS_Store", "**/Thumbs.db"]
+
+
+def ignored_files(cwd, allowed=()):
+    """Ignored, untracked paths in a worktree (git collapses ignored folders to `dir/`), minus allowed caches.
+    An ignored file is invisible to `git status` but can still change what a check sees (D2)."""
+    from .util import path_match
+    out = git(cwd, "status", "--porcelain", "--ignored=traditional", "--untracked-files=all", check=False).stdout
+    found = [line[3:].strip('"') for line in out.splitlines() if line.startswith("!! ")]
+    patterns = IGNORED_OK + list(allowed)
+    return [f for f in found if not f.startswith(".harness/") and f.rstrip("/") != ".harness"
+            and not any(path_match(f.rstrip("/"), p) or path_match(f.rstrip("/") + "/x", p) for p in patterns)]
+
+
 def changed_files(cwd, base, head):
     """Every path touched between two commits; a rename or copy reports both names."""
     out = git(cwd, "diff", "--name-status", "-M", "-z", base, head, check=True)

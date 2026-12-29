@@ -1,25 +1,22 @@
-# Coordinator handoff (machine-readable: `handoff.json`)
+# Coordinator handoff (machine-readable: `docs/remediation/handoff.json`)
 
-**Status:** phases 0-7 built and passing on Windows; phase 8 partial; **not accepted**.
+**Status:** audit remediation (MH2-R00..R13) implemented on `build/v2`; independent verification and hosted
+3-OS CI recorded in `docs/remediation/`. **Not accepted** — only the owner grants acceptance.
 
-**Git:** pushed. `main` holds only the specification; draft PR #1 (`build/v2` → `main`) is open, **do not merge**.
-Repository is public (owner's decision, 2026-12-18; a brief switch to private was reverted at their request).
-Hosted CI, one run on `0fcdee0`: ubuntu 55/55, macOS 55/55, Windows 55/55. Code checkpoint `f905698`
-(`harness/`, `tests/` unchanged since; later commits add docs, `benchmarks/` and a CI timeout).
+**Git:** draft PR #1 (`build/v2` → `main`), **do not merge**. `main` (`1bfad70`), `build/manus-v2` (`abc5708`),
+`audit/independent-comparison` (`5bfe353`) and the original repository were not modified. No force pushes.
 
-**Blockers:** none for the audit. Owner actions: audit sign-off, real-agent trial, acceptance.
+**Read first:** `docs/remediation/README.md` → checklist, findings matrix, spec compliance, decisions.
 
 ## Next
-1. Independent audit: `AUDIT_ASSIGNMENT.md`. Pushing further commits re-runs CI; use `[skip ci]` for docs-only commits.
-2. Owner-initiated real-agent trial; then owner acceptance decision.
+1. Independent reassessment: `docs/remediation/REASSESSMENT_INSTRUCTIONS.md`.
+2. Owner gates O-01..O-05 (`docs/remediation/DECISION_REGISTER.md`): separate OS account, branch protection
+   with the `required` check, per-project hosted checks, real-provider trial, acceptance.
 
 ## Do not
-Run `harness trust`, approve gates, start real-agent trials, merge, or mark acceptance.
-
-## History scan before publication (at `f905698`)
-Pattern search over every blob and commit message (no dedicated scanner installed): no real credentials; hits
-were the redaction regex, a dummy test token and loopback addresses. Sensitive but not secret: the spec and
-audit mention the owner's trading applications, and every commit carries the owner's email address.
+Run `harness trust` or approvals with the owner's key on the owner's behalf, start real-agent trials, merge,
+change repository settings, or mark acceptance.
 
 ## Resume
-Read this, `ROADMAP.md`, `ACCEPTANCE_TESTS.md`, `LIMITATIONS.md`. Do not rebuild completed phases.
+Read this, `docs/remediation/handoff.json`, `ROADMAP.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/LIMITATIONS.md`.
+Do not redo verified work: every finding has a passing regression test listed in `FINDINGS_MATRIX.md`.

@@ -1,0 +1,8 @@
+000000000000 RELEASE_ELIGIBLE
+deadbeefdead RELEASE_ELIGIBLE
+evaluate, head_sha=None: RELEASE_ELIGIBLE
+evaluate, run success + status failure: RELEASE_ELIGIBLE
+----------------------------------------------------------------------
+Ran 1 test in 0.150s
+
+OK

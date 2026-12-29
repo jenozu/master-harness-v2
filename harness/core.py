@@ -26,6 +26,8 @@ HANDOFF_FIELDS = {
     "requires_human": bool, "recovery_instructions": str,
 }
 HANDOFF_REQUIRED = tuple(HANDOFF_FIELDS)
+# Windows and (by default) macOS filesystems ignore case; Linux does not (D13).
+CASE_INSENSITIVE_FS = os.name == "nt" or __import__("sys").platform == "darwin"
 
 
 class Harness:
@@ -235,7 +237,7 @@ class Harness:
                 raise Refused(f"task {tid} is already claimed")
             if state == "AWAITING_VERIFICATION" and spec["review"]:
                 role = "reviewer"
-                if not task["checks_passed"] and spec["verify"]:
+                if not task["checks_passed"]:  # even with no declared verify: tier and impact may add checks
                     raise Refused(f"task {tid}: deterministic checks have not passed yet")
                 if agent_id == task["author"]:
                     raise Refused(f"task {tid}: independent review cannot be done by its author")
@@ -496,7 +498,10 @@ class Harness:
             raise Refused("handoff must be a JSON object")
         tid, agent = str(body.get("task_id", "")), str(body.get("agent_id", ""))
         try:
-            claim = self._validate(body)
+            try:
+                claim = self._validate(body)
+            except (TypeError, ValueError, KeyError, AttributeError) as e:
+                raise Refused(f"malformed handoff: {type(e).__name__}: {e}")
         except Refused as e:
             with self.store.tx() as c:
                 c.execute("INSERT INTO handoffs(task_id,generation,agent_id,accepted,reason,body,created) "
@@ -517,10 +522,11 @@ class Harness:
                     prior = verification.latest(self, tid)
                     keep = prior if prior and prior["verdict"] == "PASSED" and prior["head_sha"] == task["head_sha"] \
                         else None
-                    checkpoints = json.loads(keep["checkpoints"]) if keep else {claim["repository"]: task["head_sha"]}
-                    runs = [{"id": i} for i in json.loads(keep["run_ids"])] if keep else []
-                    verification.record(self, tid, task["head_sha"], checkpoints,
-                                        json.loads(keep["commands"]) if keep else [], runs, "PASSED")
+                    if not keep:  # D1: a review never replaces the deterministic checks
+                        raise Refused(f"task {tid}: no passing deterministic verification at the reviewed head")
+                    verification.record(self, tid, task["head_sha"], json.loads(keep["checkpoints"]),
+                                        json.loads(keep["commands"]),
+                                        [{"id": i} for i in json.loads(keep["run_ids"])], "PASSED")
                     move(self.store, tid, "VERIFIED", note=f"reviewed by {agent}")
                 else:
                     self._record_failure(tid, "review rejected: " + "; ".join(map(str, body.get("findings", []))))
@@ -559,6 +565,10 @@ class Harness:
                  if not isinstance(body[k], t) or (t is int and isinstance(body[k], bool))]
         if wrong:
             raise Refused(f"handoff field(s) have the wrong type: {', '.join(wrong)}")
+        for k in ("changed_files", "evidence_ids", "blockers", "tests_executed", "required_human_decisions",
+                  "contracts_changed", "recommended_next_tasks", "dependencies"):
+            if not all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in body[k]):
+                raise Refused(f"handoff field {k} must be a list of strings")
         if body["schema_version"] != 1:
             raise Refused("unsupported handoff schema_version")
         if body["project_id"] != self.project.id:
@@ -604,7 +614,7 @@ class Harness:
             if sorted(set(body["changed_files"])) != actual:
                 raise Refused(f"changed_files does not match git: actual {actual}")
             scope = [] if task["spec"]["type"] == "REVIEW" else task["spec"]["files"]
-            outside = [f for f in actual if not any(path_match(f, g) for g in scope)]
+            outside = [f for f in actual if not any(path_match(f, g, fold=CASE_INSENSITIVE_FS) for g in scope)]
             if outside:
                 raise Refused(f"files outside the assigned scope: {', '.join(outside)}")
             if body["status"] in ("awaiting_verification", "continue") and not review and not actual:
@@ -641,6 +651,14 @@ class Harness:
                 continue
             source = self.project.repo_path(repo)
             path = Path(task["worktree"] + f"@{repo}")
+            key = f"integration_head:{tid}@{repo}"
+            if (path / ".git").exists():  # D9: harness-owned; any commit it did not make is foreign
+                recorded = self.store.get_meta(key)
+                if recorded is None or gitops.rev(path) != recorded:
+                    detail = (f"integration worktree {path} is at {gitops.rev(path)[:12]}, not where the harness "
+                              f"left it ({str(recorded)[:12]}); kept untouched for inspection")
+                    self.quarantine(tid, "worktree", detail)
+                    raise gitops.WorktreeQuarantined(detail)
             if not create:
                 if not (path / ".git").exists():
                     raise HarnessError(f"integration worktree for {repo} is missing")
@@ -653,6 +671,7 @@ class Harness:
                     conflicts = gitops.merge_into(path, head)
                     if conflicts:
                         raise HarnessError(f"merge conflict with {dep} in {repo}: {', '.join(conflicts)}")
+            self.store.set_meta(key, gitops.rev(path))
             trees[repo] = path
         return trees
 
@@ -706,7 +725,7 @@ class Harness:
         trust_before = self.project.trust_hash()
         try:
             trees = self.checkpoints_for(tid)
-            before, dirty = verification.snapshot(trees)
+            before, dirty = verification.snapshot(trees, self.project.security.get("allowed_ignored", []))
             if before[spec["repository"]] != task["head_sha"]:
                 raise HarnessError(f"worktree moved to {before[spec['repository']][:12]} after the handoff")
             if dirty:
@@ -722,8 +741,8 @@ class Harness:
             return "BLOCKED"
         moved = [r for r in before if after.get(r) != before[r]]
         stale = [r for r in results if r.get("id") and any(
-            json.loads(r["checkpoints"]).get(repo) != sha_ for repo, sha_ in before.items()
-            if repo in json.loads(r["checkpoints"]))]
+            (r.get("applied_to") or json.loads(r["checkpoints"])).get(repo) != sha_ for repo, sha_ in before.items()
+            if repo in (r.get("applied_to") or json.loads(r["checkpoints"])))]
         if moved or dirty_after or stale or self.project.trust_hash() != trust_before:
             why = (f"moved: {moved}" if moved else "") + (f" dirty: {dirty_after}" if dirty_after else "") + \
                   (" evidence for another checkpoint" if stale else "") + \
@@ -804,6 +823,9 @@ class Harness:
             if touched:
                 gates.append("protected-change")
                 self.store.event("protected_change", task_id=tid, files=touched)
+        if (spec["tier"] >= 4 or spec.get("release")) and not self.project.ci.get("required_hosted_checks"):
+            self.store.event("release_gate_not_configured", task_id=tid,
+                             note="accepted on local checks only: ci.required_hosted_checks is empty")
         if hosted_ci.needs_gate(self, spec) and head:
             result = hosted_ci.gate(self, head, spec["repository"], tid)
             if result["verdict"] != hosted_ci.ELIGIBLE:
@@ -863,7 +885,7 @@ class Harness:
         if not isinstance(payload, dict):
             return False
         expected = authz.approval_payload(self.project.id, row, row["status"], row["expires_at"],
-                                          payload.get("trust_hash"))
+                                          self.project.trust_hash())
         return payload == expected and self.owner.verify(payload, row["signature"] or "")
 
     def request_approval(self, tid, operation, reason, scope="task", restrictions="", requested_by="orchestrator"):
@@ -874,6 +896,8 @@ class Harness:
                                  "AND checkpoint=?", (operation, tid, checkpoint)).fetchone()
             if existing:
                 return existing["id"]
+            from .executor import known_secrets, redact
+            reason = redact(reason, known_secrets())
             aid = c.execute("INSERT INTO approvals(task_id,operation,scope,target,checkpoint,reason,restrictions,"
                             "status,requested,requested_by) VALUES(?,?,?,?,?,?,?,'pending',?,?)",
                             (tid, operation, scope, tid, checkpoint, reason[:2000], restrictions, iso(),
