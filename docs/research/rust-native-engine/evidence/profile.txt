@@ -1,0 +1,90 @@
+Tue Dec 29 17:54:33 2026    ../measured/incremental.prof
+
+         2757188 function calls (2578930 primitive calls) in 9.506 seconds
+
+   Ordered by: cumulative time
+   List reduced from 1654 to 35 due to restriction <35>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      265    4.980    0.019    9.936    0.037 {built-in method time.sleep}
+     1570    0.002    0.000    9.628    0.006 subprocess.py:1259(wait)
+     1570    0.014    0.000    9.626    0.006 subprocess.py:2021(_wait)
+        2    0.000    0.000    9.509    4.754 incremental.py:1(<module>)
+    132/1    0.001    0.000    9.509    9.509 {built-in method builtins.exec}
+        1    0.000    0.000    9.363    9.363 incremental.py:59(main)
+        6    0.001    0.000    9.283    1.547 incremental.py:47(iteration)
+        6    0.002    0.000    8.252    1.375 core.py:772(verify)
+        6    0.000    0.000    6.731    1.122 core.py:740(run_checks)
+        6    0.001    0.000    6.731    1.122 core.py:744(_run_checks)
+       36    0.003    0.000    6.730    0.187 executor.py:574(run)
+       11    0.002    0.000    5.458    0.496 executor.py:604(_once)
+       11    0.001    0.000    5.254    0.478 executor.py:655(_spawn)
+    22/11    0.000    0.000    4.956    0.451 threading.py:1018(_bootstrap)
+    22/11    0.002    0.000    4.956    0.451 threading.py:1058(_bootstrap_inner)
+    22/11    0.002    0.000    4.952    0.450 threading.py:1001(run)
+    22/11    0.001    0.000    4.951    0.450 executor.py:517(_pump)
+    26/19    0.002    0.000    3.166    0.167 {method 'close' of '_io.BufferedReader' objects}
+      509    0.012    0.000    2.280    0.004 subprocess.py:506(run)
+      507    0.010    0.000    2.220    0.004 gitops.py:17(git)
+      509    0.004    0.000    1.794    0.004 subprocess.py:1165(communicate)
+      508    0.030    0.000    1.788    0.004 subprocess.py:2062(_communicate)
+    33/11    0.002    0.000    1.733    0.158 executor.py:520(<lambda>)
+      913    0.012    0.000    1.667    0.002 selectors.py:402(select)
+      913    1.653    0.002    1.653    0.002 {method 'poll' of 'select.poll' objects}
+      144    0.008    0.000    1.518    0.011 executor.py:449(key_parts)
+    33/11    0.163    0.005    1.337    0.122 {method 'readline' of '_io.BufferedReader' objects}
+      103    0.001    0.000    1.061    0.010 executor.py:331(evidence_key)
+59880/13363    0.050    0.000    0.859    0.000 {built-in method builtins.any}
+     1167    0.021    0.000    0.737    0.001 executor.py:381(relevant)
+    66375    0.090    0.000    0.641    0.000 util.py:107(path_match)
+        6    0.001    0.000    0.611    0.102 core.py:233(claim)
+        6    0.000    0.000    0.592    0.099 incremental.py:95(plan)
+       36    0.001    0.000    0.591    0.016 incremental.py:32(decide)
+        6    0.001    0.000    0.562    0.094 core.py:302(_prepare_worktree)
+
+
+Tue Dec 29 17:54:33 2026    ../measured/incremental.prof
+
+         2757188 function calls (2578930 primitive calls) in 9.506 seconds
+
+   Ordered by: internal time
+   List reduced from 1654 to 35 due to restriction <35>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      265    4.980    0.019    9.936    0.037 {built-in method time.sleep}
+      913    1.653    0.002    1.653    0.002 {method 'poll' of 'select.poll' objects}
+     1372    0.419    0.000    0.419    0.000 {method 'execute' of 'sqlite3.Connection' objects}
+      520    0.274    0.001    0.277    0.001 {built-in method _posixsubprocess.fork_exec}
+    33/11    0.163    0.005    1.337    0.122 {method 'readline' of '_io.BufferedReader' objects}
+   132840    0.112    0.000    0.213    0.000 util.py:112(_norm)
+192313/66375    0.099    0.000    0.307    0.000 util.py:120(_segments)
+    66375    0.090    0.000    0.641    0.000 util.py:107(path_match)
+   171281    0.070    0.000    0.189    0.000 util.py:124(<genexpr>)
+    98636    0.058    0.000    0.102    0.000 fnmatch.py:64(fnmatchcase)
+    22943    0.058    0.000    0.058    0.000 {built-in method posix.lstat}
+59880/13363    0.050    0.000    0.859    0.000 {built-in method builtins.any}
+       20    0.049    0.002    0.049    0.002 {built-in method builtins.compile}
+    30956    0.046    0.000    0.081    0.000 <frozen posixpath>:71(join)
+   178576    0.038    0.000    0.038    0.000 {method 'startswith' of 'str' objects}
+4741/3861    0.038    0.000    0.176    0.000 <frozen posixpath>:429(_joinrealpath)
+   100370    0.038    0.000    0.038    0.000 {method 'match' of 're.Pattern' objects}
+   138189    0.037    0.000    0.037    0.000 {method 'split' of 'str' objects}
+      508    0.030    0.000    1.788    0.004 subprocess.py:2062(_communicate)
+   136021    0.029    0.000    0.029    0.000 {method 'replace' of 'str' objects}
+1587/1580    0.028    0.000    0.036    0.000 {built-in method _io.open}
+    18420    0.027    0.000    0.027    0.000 {method 'search' of 're.Pattern' objects}
+      520    0.025    0.000    0.419    0.001 subprocess.py:1791(_execute_child)
+   111219    0.024    0.000    0.028    0.000 {built-in method builtins.isinstance}
+      520    0.023    0.000    0.484    0.001 subprocess.py:807(__init__)
+   132828    0.023    0.000    0.023    0.000 {method 'casefold' of 'str' objects}
+   133294    0.022    0.000    0.022    0.000 {method 'strip' of 'str' objects}
+      840    0.022    0.000    0.022    0.000 {built-in method posix.waitpid}
+     1288    0.021    0.000    0.021    0.000 encoder.py:205(iterencode)
+     1167    0.021    0.000    0.737    0.001 executor.py:381(relevant)
+    47846    0.017    0.000    0.502    0.000 executor.py:388(<genexpr>)
+    21585    0.017    0.000    0.050    0.000 <frozen os>:710(__getitem__)
+    57007    0.015    0.000    0.029    0.000 <frozen os>:796(decode)
+     2030    0.015    0.000    0.015    0.000 {method 'close' of '_io.TextIOWrapper' objects}
+    58032    0.014    0.000    0.014    0.000 {method 'decode' of 'bytes' objects}
+
+
