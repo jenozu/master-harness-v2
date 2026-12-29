@@ -1,0 +1,66 @@
+{
+  "assignment_id": "QA.03",
+  "round": "ROUND-02",
+  "audited_commit_sha": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+  "verdict": "PASS",
+  "scope": "restricted V2.0 correction-specific QA.03",
+  "owner_acceptance": false,
+  "findings": {
+    "QA03-F01": "VERIFIED_RESOLVED",
+    "QA03-F02": "VERIFIED_RESOLVED",
+    "QA03-F03": "VERIFIED_RESOLVED",
+    "QA03-F04": "VERIFIED_RESOLVED",
+    "QA03-F05": "VERIFIED_RESOLVED"
+  },
+  "release_blockers": [],
+  "mandatory_specification_deficiencies": [],
+  "non_blocking_improvements": [
+    {
+      "id": "QA03-R2-N01",
+      "evidence": "source inspection only",
+      "file": "harness/scheduler.py:_state_signature",
+      "issue": "dict iteration records keys rather than row values",
+      "correction": "Use explicit selected field value tuples",
+      "acceptance": "signature changes on a state-only transition"
+    }
+  ],
+  "verification": {
+    "tests": 20,
+    "seconds": 9.245,
+    "result": "OK",
+    "output": "reproductions/results.txt",
+    "full_suite": false,
+    "real_providers": false
+  },
+  "hosted_ci": {
+    "run": 52605962433,
+    "observed_status": "queued",
+    "conclusion": null,
+    "checks": 1
+  },
+  "weighted_rubric": {
+    "historical_round01_points": 49.75,
+    "weight": 70,
+    "rescored": false
+  },
+  "environmental_limitations": [
+    "Linux Python 3.12 only",
+    "Windows desktop/descendant termination unverified",
+    "Live providers unverified"
+  ],
+  "dependencies_on_other_assignments": [
+    "QA.01 security approval",
+    "QA.02 evidence/CI readiness"
+  ],
+  "owner_decisions": [
+    "D.02 restricted scope",
+    "G4 provider/desktop acceptance",
+    "G5 owner acceptance"
+  ],
+  "evidence_references": [
+    "REPORT.md",
+    "EVIDENCE.md",
+    "reproductions/results.txt",
+    "reproductions/qa03_corrected.py"
+  ]
+}
