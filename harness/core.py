@@ -330,7 +330,7 @@ class Harness:
     def quarantine(self, tid, kind, detail):
         with self.store.tx() as c:
             c.execute("INSERT INTO quarantine(task_id,kind,detail,created) VALUES(?,?,?,?)", (tid, kind, detail, iso()))
-            self.store.event("quarantined", task_id=tid, kind=kind, detail=detail)
+            self.store.event("quarantined", task_id=tid, category=kind, detail=detail)
 
     def _claim_for(self, tid, agent_id, generation=None):
         claim = self.live_claim(tid)

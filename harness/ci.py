@@ -19,12 +19,21 @@ def _match(path, patterns):
     return any(path_match(path, p) for p in patterns)
 
 
-def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=None):
+def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=None, release=False):
+    """Plan checks for base..head. With `release`, the caller's base is ignored: the diff is always taken from
+    the integration baseline (merge-base with the configured baseline), and tier 4 applies, so a narrow
+    last-commit plan can never certify a whole branch (COR-10)."""
     repo = repo or next(iter(project.repos))
     cwd = cwd or project.repo_path(repo)
     cfg = project.ci
     conservative = []
     head_sha = gitops.rev(cwd, head)
+    requested_base = base
+    if release:
+        tier = 4
+        baseline = gitops.rev(cwd, project.repos[repo]["baseline"])
+        base = gitops.git(cwd, "merge-base", baseline, head_sha, check=False).stdout.strip() or baseline
+        files = None
     if files is None:
         try:
             files = gitops.changed_files(cwd, gitops.rev(cwd, base), head_sha)
@@ -96,8 +105,20 @@ def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=N
                        "evidence": f"run-{prior['id']:06d} still applies" if prior else "must run"})
     hosted = cfg.get("required_hosted_checks", [])
     equivalent = cfg.get("local_equivalent", [])
+    omitted = {}
+    for cid in sorted(set(project.commands) - set(selected)):
+        d = project.commands[cid]
+        if not d["mandatory"]:
+            omitted[cid] = "optional check, not selected by impact"
+        elif docs_only:
+            omitted[cid] = "documentation-only change; not in ci.docs_checks"
+        else:
+            owners = [n for n, c in components.items() if cid in c.get("checks", []) + c.get("integration_checks", [])]
+            omitted[cid] = (f"belongs to unaffected component(s) {owners}" if owners else
+                            "not attached to any impacted component")
     result = {
-        "repository": repo, "base": base, "head_sha": head_sha, "tier": tier, "changed_files": classes,
+        "repository": repo, "base": base, "requested_base": requested_base, "release": release,
+        "head_sha": head_sha, "tier": tier, "changed_files": classes, "omitted_reasons": omitted,
         "impacted_components": impacted, "conservative_reasons": conservative, "checks": checks,
         "deferred": sorted(set(project.commands) - set(selected)),
         "final_acceptance": mandatory,
@@ -105,7 +126,10 @@ def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=N
         "hosted_replaceable_locally": [h for h in hosted if h in equivalent],
         "workflow_changed": any(_match(f, [".github/**"]) for f in files),
         "projected_checks_avoided": len(set(mandatory) - set(selected)),
-        "note": "Projection only. No workflow is modified and required hosted checks still apply.",
+        "note": "Projection only. No workflow is modified and required hosted checks still apply. A non-release "
+                "plan is for development feedback; only a release plan (cumulative from the baseline, tier 4) "
+                "plus the hosted release gate can certify a branch.",
+        "certifies_release": release,
     }
     store.set_meta("last_ci_plan", result)
     return result

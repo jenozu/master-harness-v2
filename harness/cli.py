@@ -342,7 +342,9 @@ def cmd_agents(a, h):
 
 
 def cmd_ci(a, h):
-    emit(a, ci.plan(h.project, h.store, a.base, a.head, a.repo, a.tier))
+    if not a.release and not a.base:
+        raise ConfigError("give --base, or --release for the cumulative plan from the baseline")
+    emit(a, ci.plan(h.project, h.store, a.base, a.head, a.repo, a.tier, release=a.release))
 
 
 def cmd_dashboard(a, h):
@@ -512,7 +514,8 @@ def parser():
     s.add_argument("name", nargs="?")
     s = add("ci", cmd_ci, "dry-run CI impact plan")
     s.add_argument("action", choices=["plan"])
-    s.add_argument("--base", required=True)
+    s.add_argument("--base")
+    s.add_argument("--release", action="store_true", help="cumulative plan from the integration baseline")
     s.add_argument("--head", default="HEAD")
     s.add_argument("--repo")
     s.add_argument("--tier", type=int, default=2, choices=[1, 2, 3, 4])

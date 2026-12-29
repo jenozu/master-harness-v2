@@ -55,6 +55,8 @@ def command_problems(cid, c):
     if not ID_RE.fullmatch(cid):
         out.append(f"command {cid}: invalid id")
     name = exe_name(argv[0])
+    if name == "{python}":  # the harness's own interpreter is still python (inline -c must be refused)
+        name = "python"
     if name in SHELLS:
         out.append(f"command {cid}: '{argv[0]}' is a shell or wrapper; run the program or a reviewed script")
     if set(argv[1:]) & INLINE.get(re.sub(r"[\d.]+$", "", name) or name, set()):

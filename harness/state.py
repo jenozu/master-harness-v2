@@ -29,6 +29,9 @@ TRANSITIONS = {
     ("BLOCKED", "READY"): {O, W},
     ("BLOCKED", "PLANNED"): {O, W},
     ("INTERRUPTED", "READY"): {O, W},
+    # Exact-checkpoint revalidation failed (COR-01): the candidate must be verified again.
+    ("VERIFIED", "AWAITING_VERIFICATION"): {O},
+    ("AWAITING_APPROVAL", "AWAITING_VERIFICATION"): {O},
 }
 for _s in ("CLAIMED", "RUNNING", "VERIFYING", "AWAITING_VERIFICATION", "AWAITING_APPROVAL", "IMPLEMENTED"):
     TRANSITIONS.setdefault((_s, "FAILED"), {O})
