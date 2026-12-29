@@ -1,0 +1,138 @@
+{
+  "assignment_id": "QA.01",
+  "audited_commit": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "final_verdict": "REVISE",
+  "owner_acceptance": "not granted",
+  "weighted_rubric_scores": {
+    "category": "Security & authorization",
+    "weight": 20,
+    "original_raw": 5.5,
+    "original_weighted": 11,
+    "current_raw": 6.5,
+    "current_weighted": 13,
+    "overall_rescoring": false
+  },
+  "findings": [
+    {
+      "id": "QA01-01",
+      "severity": "HIGH",
+      "classification": "release-blocking",
+      "affected_source_files": [
+        "harness/core.py"
+      ],
+      "recommended_correction": "Use one final acceptance predicate and recheck all required approvals.",
+      "acceptance_criteria": "Expired earlier approval must prevent completion after the final decision.",
+      "evidence_references": [
+        "REPORT.md",
+        "FINDINGS.md",
+        "EVIDENCE.md",
+        "reproductions/"
+      ]
+    },
+    {
+      "id": "QA01-02",
+      "severity": "HIGH",
+      "classification": "release-blocking",
+      "affected_source_files": [
+        "harness/core.py",
+        "harness/hosted_ci.py"
+      ],
+      "recommended_correction": "Reapply hosted gate before completion and bound success cache freshness.",
+      "acceptance_criteria": "Failed fresh hosted gate prevents completion; success cache obeys freshness policy.",
+      "evidence_references": [
+        "REPORT.md",
+        "FINDINGS.md",
+        "EVIDENCE.md",
+        "reproductions/"
+      ]
+    },
+    {
+      "id": "QA01-03",
+      "severity": "HIGH",
+      "classification": "mandatory specification deficiency",
+      "affected_source_files": [
+        "harness/adapters.py",
+        "harness/executor.py",
+        "docs/SECURITY_MODEL.md"
+      ],
+      "recommended_correction": "Restrict preliminary release to cooperative workflows or demonstrate controller/worker separation.",
+      "acceptance_criteria": "Untrusted-worker deployment denies access to authoritative state, owner keys, credentials and evidence.",
+      "evidence_references": [
+        "REPORT.md",
+        "FINDINGS.md",
+        "EVIDENCE.md",
+        "reproductions/"
+      ]
+    },
+    {
+      "id": "QA01-04",
+      "severity": "MEDIUM",
+      "classification": "mandatory specification deficiency",
+      "affected_source_files": [
+        "harness/authz.py"
+      ],
+      "recommended_correction": "Approve established cryptographic library or external signing integration.",
+      "acceptance_criteria": "Versioned migration preserves payload binding and production key policy; owner resolves stdlib exception.",
+      "evidence_references": [
+        "REPORT.md",
+        "FINDINGS.md",
+        "EVIDENCE.md",
+        "reproductions/"
+      ]
+    },
+    {
+      "id": "QA01-05",
+      "severity": "LOW",
+      "classification": "non-blocking improvement",
+      "affected_source_files": [
+        "harness/authz.py",
+        "harness/core.py",
+        "docs/APPROVAL_POLICY.md"
+      ],
+      "recommended_correction": "Correct signed reason and restriction enforcement claims.",
+      "acceptance_criteria": "Documentation matches payload and executable restriction semantics.",
+      "evidence_references": [
+        "REPORT.md",
+        "FINDINGS.md",
+        "EVIDENCE.md",
+        "reproductions/"
+      ]
+    }
+  ],
+  "release_blocking_findings": [
+    "QA01-01",
+    "QA01-02"
+  ],
+  "mandatory_specification_deficiencies": [
+    "QA01-03",
+    "QA01-04"
+  ],
+  "non_blocking_improvements": [
+    "QA01-05"
+  ],
+  "required_owner_decisions": [
+    "O-01 deployment isolation and credential policy",
+    "O-02 branch protection and bypass policy",
+    "O-03 per-project hosted checks",
+    "Cryptographic dependency exception or established external integration",
+    "O-04 real provider trial",
+    "O-05 final acceptance"
+  ],
+  "environmental_limitations": [
+    "Linux Python 3.12.16 local execution only",
+    "Branch protection API 403",
+    "No independent Windows ACL, account isolation or real provider trial",
+    "No mathematical cryptanalysis performed"
+  ],
+  "dependencies_on_other_assignments": {
+    "QA.02": "General incremental verification correctness and efficiency; reconcile evidence reuse concerns",
+    "QA.03": "Overall specification/orchestration reconciliation and owner release gates"
+  },
+  "evidence_references": [
+    "REPORT.md",
+    "FINDINGS.md",
+    "EVIDENCE.md",
+    "reproductions/"
+  ],
+  "publication_only": true
+}

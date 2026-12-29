@@ -1,0 +1,9 @@
+test_path_traversal_and_links_rejected (test_recovery_security.Security.test_path_traversal_and_links_rejected) ... ok
+test_a_rewritten_run_row_invalidates_acceptance (test_adversarial_integrity.Evidence.test_a_rewritten_run_row_invalidates_acceptance) ... ok
+test_new1_a_branch_created_before_its_worktree_is_never_adopted (test_verifier_round2.Round2.test_new1_a_branch_created_before_its_worktree_is_never_adopted) ... ok
+test_new4_a_run_in_another_checkout_is_never_reused_as_evidence (test_verifier_round2.Round2.test_new4_a_run_in_another_checkout_is_never_reused_as_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.822s
+
+OK
