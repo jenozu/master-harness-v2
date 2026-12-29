@@ -4,8 +4,9 @@ These steps use **Command Prompt** (press Start, type `cmd`, press Enter), not P
 PowerShell security setting has to change. Run one line at a time and stop if a line shows an error.
 
 ## 1. Install two programs (once)
-- **Python 3.10 or newer** from <https://www.python.org/downloads/windows/>. In the installer, tick
-  **Add python.exe to PATH**.
+- **Python** from <https://www.python.org/downloads/windows/>. 3.10 or newer is supported; **3.12 is
+  recommended** because it is the version tested on Windows in CI (3.12.10 is the last 3.12 release with a
+  Windows installer). In the installer, tick **Add python.exe to PATH**.
 - **Git for Windows** from <https://git-scm.com/download/win>. The default choices are fine.
 
 Close Command Prompt, open it again, and check both:
