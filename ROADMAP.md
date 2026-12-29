@@ -41,6 +41,8 @@ graph LR
 - [x] G3 Independent audit (`audit/independent-comparison` @ `5bfe353`): received 2026-12-18
 - [x] G3a Audit remediation MH2-R00..R13 (`docs/remediation/REMEDIATION_CHECKLIST.md`), regression tests for every
   confirmed finding, independent verification, hosted CI at the exact remediation SHA
+- [x] G3c Incremental verification and evidence reuse (owner correction 2026-12-29; MH2-R15/R16): every later
+  change verified at Tier 1/2 unless dependency analysis requires more; hosted Tier 4 once at the final SHA
 - [ ] G3b Independent reassessment (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
 - [ ] G4 Real-agent trial (owner-initiated)
 - [ ] G5 Owner acceptance

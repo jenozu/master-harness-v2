@@ -8,7 +8,7 @@ import uuid
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import authz, ci, contracts, gitops, graph, hosted_ci, verification
+from . import authz, ci, contracts, gitops, graph, hosted_ci, incremental, verification
 from .config import ID_RE, Project
 from .db import Store
 from .executor import Executor, aggregate, pin_hashes, reconcile_runs, redact_obj, resolve, safe_path
@@ -752,7 +752,10 @@ class Harness:
             if problems:
                 raise HarnessError("contract incompatibility: " + "; ".join(problems))
             commands = self.required_checks(tid, spec, vtrees)
+            started = __import__("time").monotonic()
+            decisions = incremental.plan(self, commands, vtrees, exact=spec["tier"] >= 4)["decisions"]
             results = self.run_checks(commands, vtrees, tid, exact=spec["tier"] >= 4, checkout="verification")
+            self.last_metrics = incremental.measure(self, tid, commands, results, started, decisions)
             after, dirty_after = verification.snapshot(trees)
             vafter, _ = verification.snapshot(vtrees)
             if vafter != before:

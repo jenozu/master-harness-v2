@@ -9,6 +9,29 @@ Tiers: 1 changed components · 2 (default) plus dependents · 3 plus `integratio
 check at the exact commit. Docs-only changes get `ci.docs_checks`. Lockfiles, manifests, workflows,
 migrations, auth/security files, unmapped paths, no diff or no components → everything.
 
+## Incremental verification (what is re-run, and why)
+Every verification first decides, per required check, **reuse** or **run**, from deterministic inputs only:
+the evidence key's recorded components (command definition, relevant content — declared `inputs` plus
+dependency lockfiles, or the whole tree — platform, Python version, passed-through environment), the git diff
+between the earlier evidence's commit and the candidate, the checkout the evidence ran in (only clean harness
+verification checkouts count) and its integrity (row digest, log hashes). A check is reused only when its key
+is identical; otherwise it runs and the reason is recorded, e.g. `relevant content changed: web/b.js`,
+`command definition changed`, `Python version differs`, `earlier evidence is corrupted`.
+
+- `harness checks plan <task>` shows the decisions before running anything.
+- Each verification records a `verification_metrics` event: checks available, selected, executed, reused,
+  skipped/refused, evidence invalidated with reasons, seconds; `harness metrics` totals them. Reused results
+  are always marked reused, never reported as newly executed.
+- An interrupted verification resumes by reusing the checks that completed.
+- `harness reassess --since <sha>` writes a targeted reassessment packet: changed files, affected tasks and
+  why, downstream tasks, unaffected tasks with their last verification, and the impact plan with omitted-check
+  reasons — so a reviewer (human or agent) examines the change, not the whole project.
+- Escalation: broad files (lockfiles, workflows, migrations, security paths), unmapped paths and missing
+  components select every mandatory check; tier 4 and `--release` always do.
+- Measured example (`python benchmarks/incremental.py`, six components, 0.4 s per check): six verifications
+  selected 36 checks, executed 11 and reused 25; 5.3 s of verification against 14.4 s of check time if all
+  had run (synthetic project; measured wall-clock time; no token or cost figures).
+
 ## Release plan (COR-10)
 `harness ci plan --release` ignores the caller's base: the diff is taken from the merge-base with the
 configured baseline, tier 4 applies, and only this plan reports `certifies_release: true`. A narrow plan for

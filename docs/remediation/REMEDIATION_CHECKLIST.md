@@ -34,6 +34,8 @@ Status: ✅ done and verified by executed tests · 🟡 done with documented res
 | MH2-R12 Independent verification & pilot evidence | P0 | all | 32, 36 | all | `tests/test_adversarial_*`, `docs/remediation/INDEPENDENT_VERIFICATION.md` | independent agent re-runs and attacks; hosted 3-OS run at exact SHA | `INDEPENDENT_VERIFICATION.md`, `HOSTED_CI.md` | final | see those files |
 | MH2-R13 Baselines/telemetry | P2 | — | 33 | R12 | `benchmarks/` | measured counts only | existing `benchmarks/compare.py` updated for signed trust | final | ✅ (no new metrics) |
 | MH2-R14 Convenience | P2 | — | — | R12 | — | — | — | — | deferred (optional) |
+| **MH2-R15 Incremental verification and evidence reuse** (owner correction 2026-12-29) | P0 | owner §2–§7 | 20, 21, 22, 23, 33 | R04, R09 | `harness/incremental.py`, `executor.key_parts`, `core.verify`, `cli reassess`, `benchmarks/incremental.py` | reuse unaffected evidence after a change; invalidate selectively with stated reasons; reuse across compatible commits; detect config/environment changes; resume interrupted verification without repeating checks; targeted reassessment packet; escalate on broad/unknown impact; refuse unsafe reuse; measured counts per verification | `tests/test_incremental.py` (8 tests); benchmark: 36 selected, 11 executed, 25 reused | final | ✅ |
+| MH2-R16 Apply incremental policy to this assignment | P0 | owner §1, §5, §7 | 34 | R15 | `docs/remediation/EVIDENCE_LEDGER.md` | inventory of reusable evidence; findings classified; no unbounded review rounds; one hosted Tier-4 run at the final SHA | ledger | final | ✅ |
 
 ## Remaining blockers
 None inside the authorized scope. Owner gates: O-01..O-05 in `DECISION_REGISTER.md`.

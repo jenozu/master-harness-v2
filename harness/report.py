@@ -67,6 +67,8 @@ def metrics(h):
     from datetime import datetime
     waits = [(datetime.fromisoformat(a["decided"]) if a["decided"] else now())
              - datetime.fromisoformat(a["requested"]) for a in h.store.all("SELECT * FROM approvals")]
+    from . import incremental
+    verification_totals = incremental.totals(h)
     return {
         "ai_assignments": n("claims WHERE role<>'orchestrator'"),
         "deterministic_assignments": n("claims WHERE role='orchestrator'"),
@@ -77,6 +79,7 @@ def metrics(h):
         "human_decisions": n("approvals WHERE status<>'pending'"),
         "approval_wait_seconds": round(sum(w.total_seconds() for w in waits), 1),
         "elapsed_seconds_first_to_last_event": span(None, None),
+        "verification": verification_totals,
     }
 
 

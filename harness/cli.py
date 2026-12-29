@@ -292,6 +292,11 @@ def cmd_checks(a, h):
             return emit(a, {c: d["argv"] for c, d in h.project.commands.items()})
         task = h.task(a.names[0])
         out = {"task": task["id"], "declared": task["spec"]["verify"]}
+        if task["head_sha"] and task["worktree"]:
+            from . import incremental
+            trees = h.checkpoints_for(task["id"], create=False)
+            commands = h.required_checks(task["id"], task["spec"], trees)
+            out["incremental"] = incremental.plan(h, commands, trees, exact=task["spec"]["tier"] >= 4)
         if task["head_sha"] and h.project.components:
             out["impact"] = ci.plan(h.project, h.store, task["base_sha"], task["head_sha"],
                                     task["spec"]["repository"], cwd=task["worktree"])
@@ -308,6 +313,17 @@ def cmd_checks(a, h):
     emit(a, {"aggregate": verdict, "results": [{k: r.get(k) for k in ("command_id", "status", "id", "reused")}
                                                for r in results]}, "\n".join(lines + [f"aggregate: {verdict}"]))
     return EXIT_OK if verdict == "PASSED" else EXIT_BLOCKED if verdict == "INCOMPLETE" else EXIT_FAIL
+
+
+def cmd_reassess(a, h):
+    """Targeted reassessment packet since a commit (for an independent reviewer or a fresh agent)."""
+    from . import incremental
+    data = incremental.reassessment(h, a.since, a.repo)
+    if a.output:
+        write_json(a.output, data)
+        return print(f"wrote {a.output}: {len(data['changed_files'])} changed file(s), "
+                     f"{len(data['affected_tasks'])} affected task(s), {len(data['unaffected_tasks'])} unaffected")
+    emit(a, data)
 
 
 def cmd_evidence(a, h):
@@ -528,6 +544,10 @@ def parser():
     s.add_argument("names", nargs="*", help="command ids (run) or a task id (plan, verify)")
     s.add_argument("--exact", action="store_true")
     s.add_argument("--no-reuse", action="store_true")
+    s = add("reassess", cmd_reassess, "targeted reassessment packet: changes, affected tasks, valid evidence")
+    s.add_argument("--since", required=True)
+    s.add_argument("--repo")
+    s.add_argument("--output", "-o")
     s = add("evidence", cmd_evidence, "show one execution record")
     s.add_argument("action", choices=["show"])
     s.add_argument("run")

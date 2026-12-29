@@ -363,6 +363,54 @@
       "files": [],
       "status": "deferred_optional",
       "evidence": []
+    },
+    {
+      "id": "MH2-R15",
+      "priority": "P0",
+      "findings": [
+        "owner-correction-2026-12-29"
+      ],
+      "spec_sections": [
+        "20",
+        "21",
+        "22",
+        "23",
+        "33"
+      ],
+      "depends_on": [
+        "MH2-R04",
+        "MH2-R09"
+      ],
+      "files": [
+        "harness/incremental.py",
+        "harness/executor.py#key_parts",
+        "harness/core.py#verify"
+      ],
+      "status": "done",
+      "evidence": [
+        "tests/test_incremental.py",
+        "benchmarks/incremental.py"
+      ]
+    },
+    {
+      "id": "MH2-R16",
+      "priority": "P0",
+      "findings": [
+        "owner-correction-2026-12-29"
+      ],
+      "spec_sections": [
+        "34"
+      ],
+      "depends_on": [
+        "MH2-R15"
+      ],
+      "files": [
+        "docs/remediation/EVIDENCE_LEDGER.md"
+      ],
+      "status": "done",
+      "evidence": [
+        "EVIDENCE_LEDGER.md"
+      ]
     }
   ],
   "additional_defects_found": [
@@ -378,5 +426,12 @@
     "O-04 real-provider trial",
     "O-05 final acceptance"
   ],
-  "owner_acceptance": false
+  "owner_acceptance": false,
+  "backlog": [
+    "B-01 intermittent local test failure",
+    "B-02 capability drop as non-root",
+    "B-03 file mode/symlink in evidence keys",
+    "B-04 redaction minimum entropy",
+    "B-05 per-area test commands"
+  ]
 }

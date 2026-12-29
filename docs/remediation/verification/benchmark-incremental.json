@@ -1,0 +1,86 @@
+{
+ "components": 6,
+ "simulated_check_seconds": 0.4,
+ "iterations": [
+  {
+   "task_id": "T0",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 2.741,
+   "invalidated": []
+  },
+  {
+   "task_id": "T1",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 1,
+   "checks_reused": 5,
+   "seconds": 0.518,
+   "invalidated": [
+    "billing: relevant content changed: billing/mod.py"
+   ]
+  },
+  {
+   "task_id": "T2",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 1,
+   "checks_reused": 5,
+   "seconds": 0.514,
+   "invalidated": [
+    "search: relevant content changed: search/mod.py"
+   ]
+  },
+  {
+   "task_id": "T3",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 1,
+   "checks_reused": 5,
+   "seconds": 0.515,
+   "invalidated": [
+    "ui: relevant content changed: ui/mod.py"
+   ]
+  },
+  {
+   "task_id": "T4",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 1,
+   "checks_reused": 5,
+   "seconds": 0.523,
+   "invalidated": [
+    "api: relevant content changed: api/mod.py"
+   ]
+  },
+  {
+   "task_id": "T5",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 1,
+   "checks_reused": 5,
+   "seconds": 0.517,
+   "invalidated": [
+    "jobs: relevant content changed: jobs/mod.py"
+   ]
+  }
+ ],
+ "totals": {
+  "checks_selected": 36,
+  "checks_executed": 11,
+  "checks_reused": 25,
+  "verification_seconds_measured": 5.33,
+  "all_checks_every_time_would_execute": 36,
+  "executions_avoided": 25
+ },
+ "states": {
+  "T0": "COMPLETED",
+  "T1": "COMPLETED",
+  "T2": "COMPLETED",
+  "T3": "COMPLETED",
+  "T4": "COMPLETED",
+  "T5": "COMPLETED"
+ }
+}

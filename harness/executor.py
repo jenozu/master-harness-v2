@@ -333,6 +333,12 @@ def evidence_key(project, command_id, checkpoints, worktrees, exact):
     With `exact` (final acceptance) or no declared inputs, the whole commit tree counts;
     otherwise only the files matching `inputs` plus dependency lockfiles.
     """
+    return sha(key_parts(project, command_id, checkpoints, worktrees, exact, digest=False))
+
+
+def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
+    """The evidence key's components. With `digest`, each component is reduced to a short hash so it can be
+    stored with a run and compared later to explain *why* evidence was invalidated."""
     command = project.commands[command_id]
     content = {}
     for repo, commit in checkpoints.items():
@@ -347,9 +353,15 @@ def evidence_key(project, command_id, checkpoints, worktrees, exact):
                              if any(path_match(p, g) for g in command["inputs"])
                              or any(path_match(p.rsplit("/", 1)[-1], g) for g in LOCKFILES)}
     passthrough = {n: sha(os.environ.get(n, "")) for n in command["env_passthrough"]}
-    return sha({"command": command_id, "definition": definition_hash(command), "content": content,
-                "platform": [platform.system(), platform.machine()], "python": platform.python_version(),
-                "env": passthrough})
+    parts = {"command": command_id, "definition": definition_hash(command), "content": content,
+             "platform": [platform.system(), platform.machine()], "python": platform.python_version(),
+             "env": passthrough}
+    if not digest:
+        return parts
+    out = {k: sha(v)[:16] for k, v in parts.items()}
+    out["scope"] = "exact-commit" if exact else ("declared-inputs" if command["inputs"] else "whole-tree")
+    out["content_files"] = {repo: (sorted(c) if isinstance(c, dict) else None) for repo, c in content.items()}
+    return out
 
 
 def run_digest(row):
@@ -458,6 +470,7 @@ class Executor:
         checkpoints = {repo: gitops.rev(path) for repo, path in worktrees.items()}
         dirty = any(gitops.dirty_files(path) for path in worktrees.values())
         key = evidence_key(self.project, command_id, checkpoints, worktrees, exact)
+        self._parts = key_parts(self.project, command_id, checkpoints, worktrees, exact)
         if reuse and not dirty and not command["modifies_files"] and checkout == "verification":
             prior = self.reusable(key)
             if prior:
@@ -477,6 +490,7 @@ class Executor:
               exe, forbidden, checkout="other"):
         started = iso()
         record = {"argv": command["argv"], "cwd": command["cwd"], "attempt": attempt, "checkout": checkout,
+                  "key_parts": getattr(self, "_parts", None),
                   "definition": definition_hash(command), "platform": platform.platform(),
                   "python": platform.python_version(), "executable": exe}
         with self.store.tx() as c:
