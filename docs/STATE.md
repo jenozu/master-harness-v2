@@ -1,6 +1,6 @@
 # Coordinator handoff (machine-readable: `docs/remediation/handoff.json`)
 
-**Status:** audit remediation (MH2-R00..R13) implemented on `build/v2`; independent verification and hosted
+**Status:** audit remediation (MH2-R00..R16, incl. incremental verification) implemented on `build/v2`; independent verification and hosted
 3-OS CI recorded in `docs/remediation/`. **Not accepted** — only the owner grants acceptance.
 
 **Git:** draft PR #1 (`build/v2` → `main`), **do not merge**. `main` (`1bfad70`), `build/manus-v2` (`abc5708`),

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "task_id": "MH2-REMEDIATION-2026-12-29",
+  "status": "remediation_complete_not_accepted",
+  "repository": "jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "pr": 1,
+  "final_sha": "the head of build/v2 recorded in PR #1's description (this file cannot contain its own commit)",
+  "code_sha": "e57fb8c5e09127203086eb1b87f9950712ca718a",
+  "started_from": "dc43d5e3ab86180b0f76a286b488c582b448ff4d",
+  "preserved_unmodified": {
+    "main": "1bfad70c6e06d21831828eb16520086f1c8f01d1",
+    "build/manus-v2": "abc5708e210d46f4e2c0fc438250599a5f137a9d",
+    "audit/independent-comparison": "5bfe35365cee0b96719dbd1f6ed0c7f7a1f5e918",
+    "jenozu/master-harness": "9d52e9cfe8e63e5de023cb5836416d11ef638414"
+  },
+  "tests": {
+    "count": 139,
+    "local": "Linux; Python 3.13 and 3.10; 1 unidentified intermittent failure in 1 of 3 full runs (backlog B-01)"
+  },
+  "hosted_ci": {
+    "all_green_checkpoint": {
+      "sha": "4161dc9931392a07d7a212cc15a5f497a8482195",
+      "run": 52546635339
+    },
+    "code_sha_run": {
+      "sha": "e57fb8c5e09127203086eb1b87f9950712ca718a",
+      "run": 52555354065,
+      "ubuntu-3.12": "success",
+      "ubuntu-3.10": "success",
+      "windows-3.12": "success",
+      "macos-3.12": "cancelled (no runner)",
+      "required": "failure (fail closed)"
+    },
+    "final": "see PR #1 description"
+  },
+  "audit_findings": {
+    "resolved": [
+      "SEC-01",
+      "SEC-02",
+      "SEC-04",
+      "SEC-05",
+      "SEC-06",
+      "SEC-07",
+      "COR-01",
+      "COR-02",
+      "COR-03",
+      "COR-04",
+      "COR-05",
+      "COR-06",
+      "COR-07",
+      "COR-08",
+      "COR-09",
+      "COR-10",
+      "COR-11"
+    ],
+    "resolved_with_documented_residual": [
+      "SEC-03"
+    ]
+  },
+  "independent_verification": {
+    "round1": {
+      "sha": "3edd68b",
+      "confirmed": 14,
+      "status": "fixed"
+    },
+    "round2": {
+      "sha": "4161dc9",
+      "new": 6,
+      "status": "fixed or classified residual"
+    },
+    "round3": "not run (owner correction: bounded review)"
+  },
+  "residuals": [
+    "agents run as the owner's OS user",
+    "local-repo push routes",
+    "script clears its own git isolation",
+    "-m runner shadowing",
+    "no network enforcement on Windows/macOS",
+    "Unix sockets from netns",
+    "stdlib RSA-FDH not cryptographer-reviewed"
+  ],
+  "backlog": [
+    "B-01",
+    "B-02",
+    "B-03",
+    "B-04",
+    "B-05",
+    "B-06"
+  ],
+  "owner_actions": [
+    "O-01 separate OS account for agents",
+    "O-02 branch protection with 'required'",
+    "O-03 per-project required hosted checks",
+    "O-04 real-provider trial (Claude Code, Codex)",
+    "O-05 final acceptance"
+  ],
+  "owner_acceptance": false,
+  "merged": false,
+  "provider_activated": false,
+  "paid_api_used": false,
+  "next": "Independent reassessment per docs/remediation/REASSESSMENT_INSTRUCTIONS.md; then owner gates.",
+  "resume": "Read docs/STATE.md, this file, EVIDENCE_LEDGER.md; do not redo verified work."
+}

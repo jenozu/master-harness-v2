@@ -24,9 +24,10 @@ applied afterwards.
 - **Full suite only when dependency analysis cannot justify reuse.** The incremental-verification change
   touched `executor.run` and `core.verify`, which every test exercises, so one full local run was justified
   before pushing. Hosted CI at the final SHA is the mandatory Tier-4 release check and runs once.
-- **Documentation-only commits** reuse code evidence: the workflow's `changes` job classifies the cumulative
-  PR diff; when it is docs-only the matrix is skipped and `required` still reports (fail closed if anything
-  else changed).
+- **Hosted runs:** the workflow's `changes` job classifies the *cumulative* pull-request diff (COR-10), so on
+  this code PR every push, including a documentation-only one, runs the full matrix; only a PR that is
+  documentation-only as a whole skips it. That is deliberately conservative: hosted evidence is not reused
+  across commits (backlog B-06).
 
 ## What was spent after the checkpoint (measured)
 | Activity | Count | Note |
@@ -35,7 +36,7 @@ applied afterwards.
 | Full local suite | 3 runs (139 tests, ~50 s each) | 1 justified; 1 failure in run 1 was **not captured**, so 2 runs to find it, which did not reproduce it (see below) |
 | Targeted timing-sensitive modules | 3 runs | did not reproduce |
 | Independent review rounds | 0 | by policy |
-| Hosted CI runs | 1 (final SHA) | plus any docs-only follow-up, which skips the matrix |
+| Hosted CI runs | 2 | `e57fb8c` (macOS job cancelled after 15 min without a runner; `required` failed closed) and the final documentation commit, whose cumulative diff runs the full matrix |
 
 **Open:** one unidentified intermittent failure seen in 1 of 3 full local runs at the incremental-verification
 code; it did not reproduce in the 2 further full runs or 3 targeted runs. Recorded in the backlog (B-01).
@@ -59,5 +60,7 @@ Lesson applied: test output is now always written to a file so a failure is neve
 - B-02 Demonstrate capability drop for `network: false` as a non-root user.
 - B-03 Include file mode and symlink type in content evidence keys.
 - B-04 Limit value-based redaction to values of a minimum entropy/length.
+- B-06 Reuse hosted results across documentation-only commits of a code PR (e.g. the harness's own release
+  gate reading the previous code SHA's checks), instead of re-running the matrix.
 - B-05 Split this repository's single `tests` command into per-area commands with components, so the harness
   can select test modules for itself (today every module imports `core`, so selection would gain little).
