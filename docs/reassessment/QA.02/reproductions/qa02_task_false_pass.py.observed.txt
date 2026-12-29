@@ -1,0 +1,6 @@
+seed PASSED
+change PASSED
+metrics {'task_id': 'CHANGE', 'checks_available': 3, 'checks_selected': 3, 'checks_executed': 1, 'checks_reused': 2, 'checks_skipped_or_refused': 0, 'evidence_invalidated': [{'command': 'shared', 'prior_run': 1, 'reasons': ['relevant content changed: shared/x.py']}], 'seconds': 0.197, 'executed_seconds': 0.118}
+release_true_tier 1
+release_true_checks ['api']
+release_true_verdict PASSED

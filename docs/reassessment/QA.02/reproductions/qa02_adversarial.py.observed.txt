@@ -1,0 +1,8 @@
+dependency_plan [('shared', 'component shared (changed)'), ('api', 'component api (depends on shared)'), ('web', 'component web (depends on api)')]
+dependency_reuse [('shared', 'run'), ('api', 'reuse'), ('web', 'reuse')]
+cached [('api', 'PASSED', True), ('web', 'PASSED', True)]
+forced [('api', 'FAILED'), ('web', 'FAILED')]
+unmapped_plan ['shared', 'api', 'web']
+unmapped_reuse [('shared', 'reuse'), ('api', 'reuse'), ('web', 'reuse')]
+tampered_actual run
+tampered_ci_plan [('shared', 'run-000001 still applies'), ('api', 'run-000002 still applies'), ('web', 'run-000003 still applies')]

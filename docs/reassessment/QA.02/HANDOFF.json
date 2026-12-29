@@ -1,0 +1,120 @@
+{
+  "workstream": "QA.02",
+  "checkpoint": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "verdict": "REVISE",
+  "status": "targeted_reassessment_complete",
+  "release_blockers": [
+    "QA02-F1",
+    "QA02-F2",
+    "QA02-F3",
+    "QA02-F4"
+  ],
+  "mandatory_specification_deficiencies": [
+    "QA02-F5"
+  ],
+  "targeted_regressions": {
+    "executed": 12,
+    "passed": 12
+  },
+  "benchmark": {
+    "selected": 36,
+    "executed": 11,
+    "reused": 25,
+    "verification_seconds": 6.46
+  },
+  "hosted_evidence": {
+    "run": 52558490236,
+    "exact_head_sha": true,
+    "all_six_jobs_success": true,
+    "reused": true
+  },
+  "full_suite_executed": false,
+  "ci_triggered": false,
+  "remote_modified": false,
+  "owner_acceptance": false,
+  "B01_reproduction_attempted": false,
+  "next_action": "Reopen MH2-R15; correct dependency/config/environment cache validity, release task escalation and planner eligibility; perform one targeted independent reassessment of those changes.",
+  "assignment_id": "QA.02",
+  "weighted_rubric_scores": {
+    "status": "historical_only_no_new_overall_score",
+    "verification_test_quality": {
+      "weight": 10,
+      "raw": 6.5,
+      "weighted": 6.5
+    },
+    "specification_compliance": {
+      "weight": 10,
+      "raw": 7,
+      "weighted": 7
+    },
+    "architecture_maintainability": {
+      "weight": 15,
+      "raw": 8,
+      "weighted": 12
+    }
+  },
+  "non_blocking_improvements": [
+    "QA02-N1"
+  ],
+  "affected_source_files": [
+    "harness/ci.py",
+    "harness/executor.py",
+    "harness/core.py",
+    "harness/config.py",
+    "harness/incremental.py",
+    "harness/gitops.py"
+  ],
+  "corrections": [
+    {
+      "finding_id": "QA02-F1",
+      "severity": "HIGH",
+      "recommended_correction": "bind cache validity to a sound dependency closure, or conservatively rerun consumers when that closure is incomplete. Version/invalidate prior keys after changing this policy. Add direct/transitive tests comparing reuse-enabled and forced execution outcomes, including a passing producer check with failing consumer checks. Do not weaken script pinning.",
+      "acceptance_criteria": "Changed direct and transitive consumers cannot reuse stale passes; cached and forced outcomes agree."
+    },
+    {
+      "finding_id": "QA02-F2",
+      "severity": "HIGH",
+      "recommended_correction": "propagate conservative invalidation into execution, use a whole-tree/global configuration epoch, or conservatively include uncertain inputs. Cover unmapped paths, relevant compiler/test configs, workflow/security/build changes, missing component maps and changed dependency declarations. Explain selection and reuse separately. A force-run policy is acceptable where precise dependency analysis is unavailable.",
+      "acceptance_criteria": "Unmapped and broad configuration changes invalidate uncertain evidence rather than merely selecting checks."
+    },
+    {
+      "finding_id": "QA02-F3",
+      "severity": "HIGH",
+      "recommended_correction": "fingerprint effective execution environment and relevant toolchain identities, or constrain execution to an explicitly modeled stable environment. Include compatible cache versioning and tests for inherited locale, declared passthrough, runtime/tool upgrades and package/compiler configuration. Preserve redaction and credential boundaries.",
+      "acceptance_criteria": "Inherited environment and relevant runtime/toolchain changes invalidate affected results."
+    },
+    {
+      "finding_id": "QA02-F4",
+      "severity": "HIGH",
+      "recommended_correction": "normalize release tasks to tier 4, apply release semantics consistently to selection/key scope/acceptance, or reject release:true with an incompatible tier. Regression: omitted mandatory failing check prevents a release:true checkpoint from passing. Continue requiring configured hosted results at the exact SHA.",
+      "acceptance_criteria": "release:true enforces all mandatory exact-checkpoint local checks or rejects incompatible tier configuration."
+    },
+    {
+      "finding_id": "QA02-F5",
+      "severity": "MEDIUM",
+      "recommended_correction": "share the validated eligibility routine or label these entries unvalidated candidates. Keep actual execution's existing fail-closed behavior. Test corrupt logs, rewritten rows and non-verification checkouts in both planner and packet output.",
+      "acceptance_criteria": "Planner and reassessment packets reject corrupted/non-verification evidence consistently with execution."
+    }
+  ],
+  "required_owner_decisions": [
+    "Release task tier policy",
+    "Dependency closure policy with conservative fallback",
+    "Environment/toolchain fingerprint policy",
+    "Existing O-01 through O-05 remain owner gates"
+  ],
+  "environmental_limitations": [
+    "Linux Python 3.12.16 only for local verification",
+    "No actual Node/TypeScript runtime or local Windows/macOS tests",
+    "No measured AI token savings",
+    "B-01 not reproduced"
+  ],
+  "dependencies_on_other_assignments": [
+    "Coordinator reconciliation with QA.01 for preserved security gates and QA.03 for specification/lifecycle overlap; neither assignment reassessed here"
+  ],
+  "evidence_references": [
+    "REPORT.md",
+    "EVIDENCE.md",
+    "reproductions/",
+    "https://github.com/jenozu/master-harness-v2/actions/runs/52558490236"
+  ]
+}
