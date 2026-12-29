@@ -30,6 +30,12 @@
 - Using `estimate` for scheduling decisions.
 
 ## Behaviour to know
+- The scheduler keeps waiting while automated workers run (bounded by each adapter's `timeout_seconds`);
+  `harness start --max-seconds N` stops earlier and reports a `budget` outcome with claims kept for `resume`.
+- `pause --cancel-running` stops and reaps the workers this scheduler started; if termination cannot be
+  confirmed the claim stays stale. Windows: `taskkill /T` is used and descendant termination is best effort.
+- Commands that declare `resources` are serialised across tasks and processes; contention waits up to
+  `limits.resource_wait_seconds` (600) and then defers without counting as a failure.
 - Changing the plan, a command, the program a command resolves to, or a script a command runs needs
   `harness trust` again.
 - A candidate that changes protected files (`.harness/**`, `.github/**`, pinned scripts) waits for a signed

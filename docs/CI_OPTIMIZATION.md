@@ -25,12 +25,22 @@ is identical; otherwise it runs and the reason is recorded, e.g. `relevant conte
 - An interrupted verification resumes by reusing the checks that completed.
 - `harness reassess --since <sha>` writes a targeted reassessment packet: changed files, affected tasks and
   why, downstream tasks, unaffected tasks with their last verification, and the impact plan with omitted-check
-  reasons — so a reviewer (human or agent) examines the change, not the whole project.
+  reasons — so a reviewer (human or agent) examines the change, not the whole project. Both the plan and the
+  packet call earlier evidence "applies (validated …)" only when it passes the same validation execution uses;
+  otherwise they say "unvalidated candidate" (QA02-F5).
 - Escalation: broad files (lockfiles, workflows, migrations, security paths), unmapped paths and missing
   components select every mandatory check; tier 4 and `--release` always do.
-- Measured example (`python benchmarks/incremental.py`, six components, 0.4 s per check): six verifications
-  selected 36 checks, executed 11 and reused 25; 5.3 s of verification against 14.4 s of check time if all
-  had run (synthetic project; measured wall-clock time; no token or cost figures).
+- **Evidence key policy v2** (QA02-F1/F2/F3): a scoped command's key covers its `inputs`, the paths of every
+  component that runs it and their transitive `depends_on` closure, every unmapped file, shared build/test
+  configuration (`tsconfig.json`, `*.toml`, `*.cfg`, `conftest.py`, …), lockfiles and file modes; plus the
+  effective environment (inherited variables such as `LANG` and `PATH`, command env, passthrough values,
+  isolation policy) and the identity of the executable and of programs listed in the command's `toolchain`.
+  A toolchain program that cannot be identified makes the evidence non-reusable. Keys from policy v1 are
+  never reused. Only files owned by components outside the closure, and documentation, are excluded.
+- Measured example (`python benchmarks/incremental.py`, six components, 0.4 s per check, policy v2): six
+  verifications selected 36 checks, executed 11 and reused 25; 5.96 s of verification calls against 14.4 s of
+  check time if all had run. Seconds exclude verification-checkout creation and wider orchestration; they are
+  not end-to-end resource consumption (synthetic project; no token or cost figures).
 
 ## Release plan (COR-10)
 `harness ci plan --release` ignores the caller's base: the diff is taken from the merge-base with the

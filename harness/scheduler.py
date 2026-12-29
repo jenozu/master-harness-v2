@@ -20,7 +20,13 @@ class Scheduler:
         self.log = log
         self.sessions = {}  # task_id -> (adapter, session_id)
 
-    def run(self, max_cycles=500, dry_run=False):
+    def run(self, max_cycles=500, dry_run=False, max_seconds=None):
+        """Advance until done, paused, or blocked on a person.
+
+        `max_cycles` limits livelock only: consecutive cycles that emit events without changing any task, claim
+        or run state. Waiting on live automated workers is not counted (QA03-F01); it is bounded by each
+        adapter's `timeout_seconds` and, if given, by `max_seconds`, which is reported as an explicit budget stop
+        that leaves claims in place for `harness resume`."""
         h = self.h
         h.require_trust()
         if dry_run:
@@ -34,16 +40,28 @@ class Scheduler:
                 raise Refused(f"another scheduler is already running (pid {owner['pid']})")
             h.store.set_meta("scheduler_pid", {"pid": os.getpid(), "start": process_start(os.getpid())})
         h.store.set_meta("cancel_requested", False)
+        h.store.set_meta("scheduler_budget", None)
         started = time.monotonic()
+        idle_churn = 0
         try:
-            for _ in range(max_cycles):
+            while True:
+                if h.store.get_meta("cancel_requested"):  # QA03-F03: before the paused exit
+                    self.cancel_all()
                 if h.store.get_meta("paused"):
                     break
-                before = self._last_event()
+                before, state = self._last_event(), self._state_signature()
                 self.cycle()
                 if self._last_event() != before:
+                    idle_churn = 0 if self._state_signature() != state else idle_churn + 1
+                    if idle_churn >= max_cycles:
+                        self._budget("livelock", f"{max_cycles} consecutive cycles changed no task, claim or run")
+                        break
                     continue
                 if not self._sessions_running():
+                    break
+                if max_seconds is not None and time.monotonic() - started > max_seconds:
+                    self._budget("wall-time", f"max_seconds={max_seconds} reached while "
+                                              f"{len(self.sessions)} worker(s) still run")
                     break
                 time.sleep(0.5)  # local process check only; no model is polled
         except KeyboardInterrupt:
@@ -133,6 +151,42 @@ class Scheduler:
         for path in (h.project.dir / "inbox").glob("*.json"):
             self.log(f"  {path.stem} handoff {h.publish_inbox(path.stem)}")
 
+    def _state_signature(self):
+        h = self.h
+        return (tuple(tuple(r) for r in h.store.all("SELECT id,state,generation,head_sha,checks_passed FROM tasks "
+                                                    "ORDER BY id")),
+                tuple(tuple(r) for r in h.store.all("SELECT id,status FROM claims ORDER BY id")),
+                h.store.one("SELECT COUNT(*) n FROM runs")["n"], h.store.one("SELECT COUNT(*) n FROM handoffs")["n"])
+
+    def _budget(self, kind, detail):
+        """An intentional stop with live work: say so, keep claims, and tell the owner how to continue."""
+        running = sorted(self.sessions)
+        self.h.store.set_meta("scheduler_budget", {"kind": kind, "detail": detail, "running": running})
+        self.h.store.event("scheduler_budget_reached", budget=kind, detail=detail, running=running)
+        self.log(f"  scheduler stopped: {detail}; claims kept. `harness resume` collects their handoffs.")
+
+    def cancel_all(self):
+        """Owner cancellation: stop and reap every automated worker this scheduler started. A worker whose
+        termination cannot be confirmed keeps its claim (stale) so nothing is reassigned over it."""
+        h = self.h
+        for tid, (adapter, session) in list(self.sessions.items()):
+            claim = h.live_claim(tid)
+            adapter.cancel(session)
+            stopped = adapter.wait_stopped(session, timeout=15)
+            self.sessions.pop(tid, None)
+            if not claim:
+                continue
+            if stopped:
+                h.interrupt(tid, "cancelled by the owner (worker stopped)", True)
+                h.recover(tid)
+                h.store.event("worker_cancelled", task_id=tid, adapter=adapter.name)
+                self.log(f"  {tid} worker stopped by cancellation; worktree preserved")
+            else:
+                h.interrupt(tid, "cancellation requested but the worker could not be confirmed stopped", False)
+                h.store.event("cancel_unconfirmed", task_id=tid, adapter=adapter.name)
+                self.log(f"  {tid} could not confirm the worker stopped; claim kept as stale")
+        h.store.set_meta("cancel_requested", False)
+
     def mark_down(self, adapter, reason):
         seconds = adapter.config.get("cooldown_seconds", 3600)
         self.h.store.set_meta(f"adapter_down:{adapter.name}", {"until": later(seconds), "reason": reason})
@@ -216,8 +270,11 @@ class Scheduler:
         h = self.h
         states = h.states()
         live = [s for t, s in states.items() if t in h.project.tasks and s != "CANCELLED"]
+        budget = h.store.get_meta("scheduler_budget")
         if h.store.get_meta("paused"):
             outcome, code = "paused", EXIT_INTERRUPTED
+        elif budget:
+            outcome, code = "budget", EXIT_BLOCKED
         elif live and all(s == "COMPLETED" for s in live):
             outcome, code = "complete", EXIT_OK
         else:
@@ -239,8 +296,10 @@ class Scheduler:
                      "no available agent adapter")
             waiting.append({"task": tid, "state": state, "why": why})
         done = sum(s == "COMPLETED" for s in live)
-        return {"outcome": outcome, "exit_code": code, "completed": done, "total": len(live),
-                "waiting": waiting}
+        out = {"outcome": outcome, "exit_code": code, "completed": done, "total": len(live), "waiting": waiting}
+        if budget:
+            out["budget"] = budget
+        return out
 
 
 def dumps(summary):

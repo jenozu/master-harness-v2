@@ -13,7 +13,8 @@ from . import ci, gitops, graph
 from .executor import evidence_key, key_parts
 from .util import HarnessError
 
-PART_REASONS = {"definition": "command definition changed (re-trusted manifest)",
+PART_REASONS = {"closure": "component dependency map changed",
+                "definition": "command definition changed (re-trusted manifest)",
                 "python": "Python version differs", "platform": "operating system or machine differs",
                 "env": "a passed-through environment value changed", "command": "different command",
                 "content": "relevant content changed"}
@@ -49,13 +50,26 @@ def decide(h, command_id, trees, exact=False):
     if not h.executor.untampered(last) or not h.executor.logs_intact(last):
         reasons.append("earlier evidence is corrupted (digest or logs)")
     old = record.get("key_parts") or {}
+    had_parts = bool(old)
     new = key_parts(h.project, command_id, checkpoints, trees, exact)
-    for part in ("definition", "python", "platform", "env", "content"):
+    if old and old.get("policy") != new.get("policy"):
+        reasons.append(f"evidence key policy changed (v{old.get('policy', 1)} -> v{new['policy']}); older evidence "
+                       "is not comparable")
+        old = {}
+    for part in ("definition", "python", "platform", "content", "closure"):
         if old and old.get(part) != new.get(part):
             reasons.append(PART_REASONS[part] + _files(h, last, checkpoints, trees, part, command_id))
+    if old and old.get("env") != new.get("env"):
+        vars_ = sorted(k for k in set(old.get("env_vars", {})) | set(new.get("env_vars", {}))
+                       if old.get("env_vars", {}).get(k) != new.get("env_vars", {}).get(k))
+        tools = sorted(k for k in set(old.get("tools", {})) | set(new.get("tools", {}))
+                       if old.get("tools", {}).get(k) != new.get("tools", {}).get(k))
+        detail = ([f"inherited variables {vars_}"] if vars_ else []) + ([f"program identity {tools}"] if tools else [])
+        reasons.append("execution environment changed" + (f": {', '.join(detail)}" if detail else
+                                                          " (passthrough, command env or isolation policy)"))
     if old and old.get("scope") != new.get("scope"):
         reasons.append(f"evidence scope differs ({old.get('scope')} -> {new.get('scope')})")
-    if not old:
+    if not had_parts:
         reasons.append("earlier pass predates recorded key components; conservative re-run")
     return {"command": command_id, "decision": "run", "prior_run": last["id"],
             "reasons": reasons or ["evidence key differs"]}
@@ -78,10 +92,8 @@ def _files(h, run, checkpoints, trees, part, cid):
                 return ": diff unavailable"
     command = h.project.commands[cid]
     if command["inputs"]:
-        from .util import path_match
-        from .executor import LOCKFILES
-        changed = [f for f in changed if any(path_match(f, g) for g in command["inputs"])
-                   or any(path_match(f.rsplit("/", 1)[-1], g) for g in LOCKFILES)]
+        from .executor import relevant
+        changed = [f for f in changed if relevant(h.project, cid, f)]
     return (": " + ", ".join(changed[:10]) + (" …" if len(changed) > 10 else "")) if changed else ""
 
 

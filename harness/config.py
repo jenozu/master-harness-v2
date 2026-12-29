@@ -30,7 +30,7 @@ DANGEROUS_ENV = re.compile(r"(?i)^(PATH|PATHEXT|LD_.*|DYLD_.*|PYTHONPATH|PYTHONS
 DEFAULT_PROTECTED = [".harness/**", ".github/**", "harness.json", "**/.gitattributes"]
 DEFAULT_LIMITS = {"max_agents": 3, "max_commands": 4, "lease_seconds": 3600, "max_attempts": 2,
                   "max_assignments": 200, "context_chars": 12000, "log_bytes": 5_000_000,
-                  "max_continuations": 5}
+                  "max_continuations": 5, "resource_wait_seconds": 600}
 
 COMMAND_DEFAULTS = {
     "purpose": "", "cwd": ".", "timeout": 600, "expect": [0], "env": {}, "env_passthrough": [],
@@ -39,6 +39,7 @@ COMMAND_DEFAULTS = {
     "tier": 1, "mandatory": True, "platforms": [], "scope": "task-worktree", "repository": "",
     # Remediation additions (spec section 9; resource_class adopted from Candidate B's CommandSpec).
     "resource_class": "local", "verification_method": "exit_code", "pin_scripts": True, "safe_path": True,
+    "toolchain": [],  # extra programs (node, tsc, cargo...) whose binaries are fingerprinted into evidence keys
 }
 RESOURCE_CLASSES = ("local", "cpu-heavy", "memory-heavy", "exclusive", "network", "browser", "database")
 
@@ -145,9 +146,15 @@ class Project:
                 problems.append(f"approvals.preauthorized[{i}]: needs operation and target")
         if self.security.get("network_isolation", "best-effort") not in ("required", "best-effort", "off"):
             problems.append("security.network_isolation must be required, best-effort or off")
-        self.phases = {str(p["id"]): {"name": p.get("name", str(p["id"])),
-                                      "depends_on": [str(d) for d in p.get("depends_on", [])]}
-                       for p in plan.get("phases", []) if "id" in p}
+        self.phases = {}
+        for p in plan.get("phases", []):
+            if "id" not in p:
+                problems.append("phase without an id")
+                continue
+            if str(p["id"]) in self.phases:  # QA03-F05: never silently replace a definition
+                problems.append(f"phase {p['id']}: duplicate id")
+            self.phases[str(p["id"])] = {"name": p.get("name", str(p["id"])),
+                                         "depends_on": [str(d) for d in p.get("depends_on", [])]}
         self.tasks = {}
         for raw in plan.get("tasks", []):
             t = self._task(raw, problems)
@@ -190,6 +197,11 @@ class Project:
             deps.append({"task": str(d.get("task")), "kind": d.get("kind", "verified")})
         t["depends_on"] = deps
         tid = t["id"]
+        if t["release"]:
+            # QA02-F4: a release checkpoint always gets every mandatory local check at the exact commit.
+            if "tier" in raw and raw["tier"] != 4:
+                problems.append(f"task {tid}: release: true requires tier 4 (got {raw['tier']})")
+            t["tier"] = 4
         if not ID_RE.fullmatch(tid):
             problems.append(f"task '{tid}': invalid id")
         if t["type"] not in TASK_TYPES:

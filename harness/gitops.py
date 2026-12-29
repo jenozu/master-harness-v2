@@ -68,13 +68,14 @@ def changed_files(cwd, base, head):
     return sorted(files)
 
 
-def tracked(cwd, ref="HEAD"):
-    """{path: blob sha} for a commit."""
+def tracked(cwd, ref="HEAD", with_mode=False):
+    """{path: blob sha} for a commit; with_mode: {path: "mode:type:sha"} (executable bit, symlink, submodule)."""
     out = git(cwd, "ls-tree", "-r", "-z", ref)
     files = {}
     for entry in filter(None, out.split("\0")):
         meta, path = entry.split("\t", 1)
-        files[path] = meta.split()[2]
+        mode, kind, obj = meta.split()
+        files[path] = f"{mode}:{kind}:{obj}" if with_mode else obj
     return files
 
 

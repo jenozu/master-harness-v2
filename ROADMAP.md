@@ -43,7 +43,10 @@ graph LR
   confirmed finding, independent verification, hosted CI at the exact remediation SHA
 - [x] G3c Incremental verification and evidence reuse (owner correction 2026-12-29; MH2-R15/R16): every later
   change verified at Tier 1/2 unless dependency analysis requires more; hosted Tier 4 once at the final SHA
-- [ ] G3b Independent reassessment (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
+- [x] G3b Independent reassessment QA.01–QA.03 (verdicts REVISE)
+- [x] G3d Bounded final remediation IM.01–IM.05 (`docs/remediation/final-corrections/`)
+- [ ] G3e Owner decisions IM.06 (cryptography) and IM.07 (controller/worker isolation)
+- [ ] G3f Correction-specific independent verification (coordinator) (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
 - [ ] G4 Real-agent trial (owner-initiated)
 - [ ] G5 Owner acceptance
 

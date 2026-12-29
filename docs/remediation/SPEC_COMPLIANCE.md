@@ -32,7 +32,7 @@ Unverified (implemented, cannot be tested here) · Owner (needs an owner action 
 | 22 | Evidence integrity and reuse | Met | `EvidenceValidator`, digests, conservative keys | AC-09 |
 | 23 | GitHub Actions optimization; required checks honored | Met / Owner | release plan, hosted gate; branch protection setting is an owner action | AC-14, AC-25 |
 | 24 | Human approval queue and policy | Met | signed decisions with every required attribute, batching, reuse, preauthorization in trusted config | AC-15 |
-| 25 | Security and secrets | Partial | enforced controls in `docs/SECURITY_MODEL.md`; no OS sandbox for same-user agents (documented) | AC-16 |
+| 25 | Security and secrets (release restricted to cooperative trusted workflows until IM.07) | Partial | enforced controls in `docs/SECURITY_MODEL.md`; no OS sandbox for same-user agents (documented) | AC-16 |
 | 26 | Multi-repository projects and contracts | Met | cross-repo worktrees, `contracts.py`, `Contracts.*` | AC-21 |
 | 27 | Recovery and interruption | Met | crash, orphan, usage limit, PID reuse, quarantine, restore tests | AC-06 |
 | 28 | CLI with exit codes, dry run, doctor | Met | `test_exit_codes_and_owner_gates`; new commands `owner`, `migrate`, `release`, `restore`, `quarantine` | AC-17 |

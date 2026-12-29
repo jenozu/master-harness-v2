@@ -98,11 +98,20 @@ def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=N
         select(c, "policy: always run")
 
     checks = []
+    from .executor import Executor
+    validator = Executor(project, store)
     for cid, reason in selected.items():
         key = evidence_key(project, cid, {repo: head_sha}, {repo: cwd}, exact=tier >= 4)
-        prior = store.one("SELECT id FROM runs WHERE key=? AND status='PASSED' AND dirty=0 ORDER BY id DESC", key)
-        checks.append({"command": cid, "reason": reason, "tier": tier,
-                       "evidence": f"run-{prior['id']:06d} still applies" if prior else "must run"})
+        # QA02-F5: only evidence that passes the same validation actual execution uses is called applicable.
+        valid = validator.reusable(key)
+        if valid:
+            evidence = f"run-{valid['id']:06d} applies (validated: clean harness checkout, digest, logs)"
+        else:
+            raw = store.one("SELECT id FROM runs WHERE key=? AND status='PASSED' ORDER BY id DESC", key)
+            evidence = (f"must run (run-{raw['id']:06d} has the same key but is an unvalidated candidate: "
+                        "not from a clean checkout, dirty, or its digest/logs do not verify)") if raw else "must run"
+        checks.append({"command": cid, "reason": reason, "tier": tier, "evidence": evidence,
+                       "evidence_validated": bool(valid)})
     hosted = cfg.get("required_hosted_checks", [])
     equivalent = cfg.get("local_equivalent", [])
     omitted = {}

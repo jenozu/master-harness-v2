@@ -3,6 +3,8 @@
 Every check-then-write happens inside one BEGIN IMMEDIATE transaction.
 """
 import json
+import time
+from contextlib import contextmanager
 import os
 import uuid
 from fnmatch import fnmatchcase
@@ -28,6 +30,10 @@ HANDOFF_FIELDS = {
 HANDOFF_REQUIRED = tuple(HANDOFF_FIELDS)
 # Windows and (by default) macOS filesystems ignore case; Linux does not (D13).
 CASE_INSENSITIVE_FS = os.name == "nt" or __import__("sys").platform == "darwin"
+
+
+class ResourceBusy(Refused):
+    """A declared command resource is held by another verification; try again later."""
 
 
 class Harness:
@@ -456,10 +462,13 @@ class Harness:
         for r in self.store.all("SELECT id FROM tasks WHERE state='VERIFYING'"):
             if not self.live_claim(r["id"]) and not self._verifier_alive(r["id"]):
                 move(self.store, r["id"], "AWAITING_VERIFICATION", note="verification interrupted; will re-run")
-        for r in self.store.all("SELECT id FROM tasks WHERE state='VERIFIED'"):
-            self.accept(r["id"])
-        for r in self.store.all("SELECT id FROM tasks WHERE state='ACCEPTED'"):
-            move(self.store, r["id"], "COMPLETED")
+        for r in self.store.all("SELECT id FROM tasks WHERE state IN ('VERIFIED','ACCEPTED')"):
+            self.finalize(r["id"])
+        # Waiting on the owner with nothing pending (e.g. hosted checks turned red after the last decision, or an
+        # approval expired): re-apply the predicate so the task waits for the right reason.
+        for r in self.store.all("SELECT t.id FROM tasks t WHERE t.state='AWAITING_APPROVAL' AND NOT EXISTS "
+                                "(SELECT 1 FROM approvals a WHERE a.task_id=t.id AND a.status='pending')"):
+            self.finalize(r["id"])
         self.promote()
         return summary
 
@@ -688,7 +697,51 @@ class Harness:
             trees[repo] = path
         return trees
 
+    @contextmanager
+    def reserve(self, command_ids, tid=None, wait=None):
+        """Hold every named resource the commands declare (database, port, device...) for as long as they run,
+        across threads and processes. Busy resources are waited for, then refused as ResourceBusy (a deferral,
+        never a task failure). Reservations of dead holders are discarded."""
+        names = sorted({r for c in command_ids if c in self.project.commands
+                        for r in self.project.commands[c]["resources"]})
+        if not names:
+            yield []
+            return
+        wait = self.project.limits.get("resource_wait_seconds", 600) if wait is None else wait
+        deadline, token = time.monotonic() + wait, uuid.uuid4().hex
+        marks = ",".join("?" * len(names))
+        while True:
+            with self.store.tx() as c:
+                busy = []
+                for r in c.execute(f"SELECT * FROM resource_reservations WHERE name IN ({marks})", names).fetchall():
+                    if not identity_alive(r["pid"], r["pid_start"]):
+                        c.execute("DELETE FROM resource_reservations WHERE name=? AND token=?", (r["name"], r["token"]))
+                        continue
+                    busy.append(f"{r['name']} (task {r['task_id']})")
+                for r in c.execute(f"SELECT l.name, c.task_id FROM locks l JOIN claims c ON c.id=l.claim_id WHERE "
+                                   f"l.kind='resource' AND c.status IN ('active','stale') AND l.name IN ({marks})",
+                                   names).fetchall():
+                    if r["task_id"] != tid:
+                        busy.append(f"{r['name']} (claimed by task {r['task_id']})")
+                if not busy:
+                    for n in names:
+                        c.execute("INSERT INTO resource_reservations VALUES(?,?,?,?,?,?)",
+                                  (n, token, tid, os.getpid(), process_start(os.getpid()), iso()))
+                    break
+            if time.monotonic() >= deadline:
+                raise ResourceBusy(f"resource(s) in use: {', '.join(sorted(set(busy)))}")
+            time.sleep(0.05)
+        try:
+            yield names
+        finally:
+            with self.store.tx() as c:
+                c.execute("DELETE FROM resource_reservations WHERE token=?", (token,))
+
     def run_checks(self, command_ids, worktrees, task_id=None, exact=False, reuse=True, checkout="other"):
+        with self.reserve(command_ids, task_id):
+            return self._run_checks(command_ids, worktrees, task_id, exact, reuse, checkout)
+
+    def _run_checks(self, command_ids, worktrees, task_id=None, exact=False, reuse=True, checkout="other"):
         results = []
         for cid in command_ids:
             command = self.project.commands[cid]
@@ -760,6 +813,10 @@ class Harness:
             vafter, _ = verification.snapshot(vtrees)
             if vafter != before:
                 after = {r: (vafter[r] if vafter[r] != before[r] else after.get(r)) for r in before}
+        except ResourceBusy as e:  # contention is a deferral, not a failure (QA03-F02)
+            move(self.store, tid, "AWAITING_VERIFICATION", note=f"deferred: {e}")
+            self.store.set_meta(f"deferred:{tid}", str(e))
+            return "DEFERRED"
         except HarnessError as e:
             move(self.store, tid, "BLOCKED", note=str(e))
             return "BLOCKED"
@@ -825,62 +882,109 @@ class Harness:
         return self.verify(tid)
 
     def accept(self, tid):
-        """VERIFIED -> ACCEPTED -> COMPLETED, only after the exact checkpoint is revalidated and every gate
-        (protected-path change, configured approvals, hosted CI for release checkpoints) is satisfied."""
+        """Entry point after verification; every completion goes through finalize()."""
+        return self.finalize(tid)
+
+    def acceptance(self, tid):
+        """The one authoritative acceptance predicate (IM.01; QA01-01, QA01-02, QA02-F4).
+
+        Returns (verdict, detail) with verdict one of:
+          accept    -- every gate holds now
+          reverify  -- the exact checkpoint or its evidence no longer validates (detail: problems)
+          hosted    -- required hosted checks are not green for the exact SHA now (detail: reasons)
+          approval  -- these operations are not currently authorized (detail: operations)
+          denied    -- the latest decision for an operation at this checkpoint is a denial
+          untrusted -- the configuration is not owner-signed
+        Approvals are re-evaluated through authorized() on every call, so expiry, denial, scope and the exact
+        checkpoint apply to every completion path, including after the final owner decision."""
         task = self.task(tid)
-        if task["state"] != "VERIFIED":
-            return
         spec = task["spec"]
         head = task["head_sha"] or ""
-        if spec["type"] not in ("HUMAN",) and head:
+        if not self.trusted():
+            return "untrusted", ["the configuration is not signed by the owner"]
+        human = spec["type"] == "HUMAN"
+        gates = ["human-action"] if human else list(spec["approvals"])
+        if not human and head:
             problems = verification.revalidate(self, tid)
             if problems:
-                with self.store.tx():
-                    move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=0,
-                         note="re-verification needed: " + "; ".join(problems)[:3000])
-                self.store.event("acceptance_revalidation_failed", task_id=tid, problems=problems[:20])
-                return
-        gates = list(spec["approvals"])
-        if head and task["base_sha"] and spec["type"] != "SCRIPT":
-            touched = verification.protected_changes(
-                self, gitops.changed_files(task["worktree"], task["base_sha"], head))
-            if touched:
-                gates.append("protected-change")
-                self.store.event("protected_change", task_id=tid, files=touched)
-        if (spec["tier"] >= 4 or spec.get("release")) and not self.project.ci.get("required_hosted_checks"):
-            self.store.event("release_gate_not_configured", task_id=tid,
-                             note="accepted on local checks only: ci.required_hosted_checks is empty")
-        if hosted_ci.needs_gate(self, spec) and head:
+                return "reverify", problems
+            if task["base_sha"] and spec["type"] != "SCRIPT":
+                touched = verification.protected_changes(
+                    self, gitops.changed_files(task["worktree"], task["base_sha"], head))
+                if touched:
+                    gates.append("protected-change")
+        # Decisions raised dynamically for this checkpoint (requires_human, protected-change, ...) count too.
+        for row in self.store.all("SELECT DISTINCT operation FROM approvals WHERE task_id=? AND checkpoint=?",
+                                  tid, head):
+            if row["operation"] not in gates:
+                gates.append(row["operation"])
+        if not human and head and hosted_ci.needs_gate(self, spec):
             result = hosted_ci.gate(self, head, spec["repository"], tid)
             if result["verdict"] != hosted_ci.ELIGIBLE:
-                note = ("waiting for required hosted checks on " + head[:12] + ": " +
-                        "; ".join(result["reasons"])[:1500] + ". The owner pushes the branch "
-                        f"{task['branch']} at {head[:12]}; nothing is pushed by the harness.")
-                if task["note"] != note:
-                    with self.store.tx() as c:
-                        c.execute("UPDATE tasks SET note=?,updated=? WHERE id=?", (note, iso(), tid))
-                return
-        with self.store.tx():
+                return "hosted", result["reasons"] or ["hosted gate not eligible"]
+        missing = []
+        for op in gates:
+            if self.authorized(op, tid, head):
+                continue
+            latest = self.store.one("SELECT status FROM approvals WHERE task_id=? AND operation=? AND checkpoint=? "
+                                    "ORDER BY id DESC LIMIT 1", tid, op, head)
+            if latest and latest["status"] == "denied":
+                return "denied", [op]
+            missing.append(op)
+        return ("approval", missing) if missing else ("accept", [])
+
+    def finalize(self, tid):
+        """Apply the acceptance predicate to a VERIFIED, AWAITING_APPROVAL or ACCEPTED task."""
+        task = self.task(tid)
+        state = task["state"]
+        if state not in ("VERIFIED", "AWAITING_APPROVAL", "ACCEPTED"):
+            return state
+        spec = task["spec"]
+        if (spec["tier"] >= 4 or spec.get("release")) and not self.project.ci.get("required_hosted_checks") \
+                and spec["type"] != "HUMAN":
+            self.store.event("release_gate_not_configured", task_id=tid,
+                             note="accepted on local checks only: ci.required_hosted_checks is empty")
+        verdict, detail = self.acceptance(tid)
+        actor = "owner" if state == "AWAITING_APPROVAL" else "orchestrator"
+        with self.store.tx() as c:
             task = self.task(tid)
-            if task["state"] != "VERIFIED":
-                return
-            pending = [op for op in gates if not self.authorized(op, tid, head)]
-            for op in pending:
-                reason = f"task {tid}: {spec['title']}"
-                if op == "protected-change":
-                    reason = f"task {tid} changes protected verification files; review them before acceptance"
-                self.request_approval(tid, op, reason)
-            asked = self.store.all("SELECT operation,status FROM approvals WHERE task_id=? AND checkpoint=?",
-                                   tid, head)
-            if any(a["status"] == "denied" for a in asked):
-                move(self.store, tid, "BLOCKED", note="an approval for this checkpoint was denied")
-                return
-            pending += [a["operation"] for a in asked if a["status"] == "pending" and a["operation"] not in pending]
-            if pending:
-                move(self.store, tid, "AWAITING_APPROVAL", note=f"needs approval: {', '.join(pending)}")
-                return
-            move(self.store, tid, "ACCEPTED")
-            move(self.store, tid, "COMPLETED")
+            if task["state"] != state:
+                return task["state"]
+            head = task["head_sha"] or ""
+            if verdict == "accept":
+                if state != "ACCEPTED":
+                    move(self.store, tid, "ACCEPTED", actor, actor)
+                move(self.store, tid, "COMPLETED")
+            elif state == "ACCEPTED":  # legacy/crash state: cannot move back; say why it is held
+                c.execute("UPDATE tasks SET note=?,updated=? WHERE id=?",
+                          (f"held: {verdict}: " + "; ".join(map(str, detail))[:1500], iso(), tid))
+                self.store.event("acceptance_held", task_id=tid, verdict=verdict, detail=list(map(str, detail))[:20])
+            elif verdict == "reverify":
+                move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=0,
+                     note="re-verification needed: " + "; ".join(detail)[:3000])
+                self.store.event("acceptance_revalidation_failed", task_id=tid, problems=detail[:20])
+            elif verdict == "denied":
+                move(self.store, tid, "BLOCKED", note=f"{detail[0]} was denied for this checkpoint")
+            elif verdict == "approval":
+                for op in detail:
+                    reason = f"task {tid}: {spec['title']}"
+                    if op == "protected-change":
+                        reason = f"task {tid} changes protected verification files; review them before acceptance"
+                    self.request_approval(tid, op, reason)
+                note = f"needs approval: {', '.join(detail)}"
+                if state == "VERIFIED":
+                    move(self.store, tid, "AWAITING_APPROVAL", note=note)
+                elif task["note"] != note:
+                    c.execute("UPDATE tasks SET note=?,updated=? WHERE id=?", (note, iso(), tid))
+            else:  # hosted / untrusted: stay where we are and say why
+                note = (f"waiting for required hosted checks on {head[:12]}: " if verdict == "hosted" else
+                        "waiting: ") + "; ".join(map(str, detail))[:1500]
+                if verdict == "hosted":
+                    note += (f". The owner pushes the branch {task['branch']} at {head[:12]}; nothing is pushed by "
+                             "the harness.")
+                if task["note"] != note:
+                    c.execute("UPDATE tasks SET note=?,updated=? WHERE id=?", (note, iso(), tid))
+        return self.task(tid)["state"]
 
     # ---------- approvals ----------
 
@@ -960,21 +1064,8 @@ class Harness:
         self.promote()
 
     def _finish_approved(self, tid):
-        """All decisions are in. Agent work is revalidated at its exact checkpoint before acceptance."""
-        task = self.task(tid)
-        if task["spec"]["type"] == "HUMAN" or not task["head_sha"]:
-            with self.store.tx():
-                move(self.store, tid, "ACCEPTED", "owner", "owner")
-                move(self.store, tid, "COMPLETED")
-            return
-        problems = verification.revalidate(self, tid)
-        with self.store.tx():
-            if problems:
-                move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=0,
-                     note="re-verification needed after approval: " + "; ".join(problems)[:3000])
-                return
-            move(self.store, tid, "ACCEPTED", "owner", "owner")
-            move(self.store, tid, "COMPLETED")
+        """All pending decisions are in: the same acceptance predicate decides (no separate path)."""
+        self.finalize(tid)
 
     def retry(self, tid, signer):
         """Owner only: reset a blocked or failed task's retry budget."""

@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "task_id": "MH2-FINAL-CORRECTIONS-2026-12-29",
+  "status": "phase1_complete_owner_decisions_pending",
+  "repository": "jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "pr": 1,
+  "previous_checkpoint": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "implementation_checkpoint": "the commit that adds this file; exact SHA in the PR #1 description",
+  "inputs": {
+    "QA.01": {
+      "branch": "audit/qa-01-security",
+      "sha": "6d708c7ca88637c44955c147248f5433c3f9b3f9",
+      "pr": 5
+    },
+    "QA.02": {
+      "branch": "audit/qa-02-efficiency",
+      "sha": "ec1193241caca2c5d2833817fd4fafda2f92aa97",
+      "pr": 4
+    },
+    "QA.03": {
+      "branch": "audit/qa-03-orchestration",
+      "sha": "ca2599e6b3ff447e1358323d77a27bfaa8f4d532",
+      "pr": 3
+    }
+  },
+  "corrected": [
+    "QA01-01",
+    "QA01-02",
+    "QA02-F1",
+    "QA02-F2",
+    "QA02-F3",
+    "QA02-F4",
+    "QA02-F5",
+    "QA03-F01",
+    "QA03-F02",
+    "QA03-F03",
+    "QA03-F04",
+    "QA03-F05"
+  ],
+  "documentation_corrected": [
+    "QA01-05",
+    "QA02-N1",
+    "QA01-03 (release scope restriction)"
+  ],
+  "owner_decisions_pending": {
+    "IM.06": "QA01-04 custom cryptography",
+    "IM.07": "QA01-03 controller/worker isolation"
+  },
+  "release_scope": "cooperative, trusted local workflows only",
+  "tests": {
+    "total": 169,
+    "new_regressions": 30,
+    "comprehensive_local_runs": 1,
+    "comprehensive_result": "168 pass, 1 stale expectation updated (QA02-F5) and its module re-run: pass"
+  },
+  "incremental_benchmark": {
+    "selected": 36,
+    "executed": 11,
+    "reused": 25,
+    "verification_seconds": 5.96
+  },
+  "hosted_ci": "see PR #1 description (one run at the implementation checkpoint)",
+  "not_done": [
+    "no merge",
+    "main unmodified",
+    "audit branches unmodified",
+    "no paid API",
+    "no provider activated",
+    "no cryptographic dependency",
+    "no OS accounts or security settings",
+    "no acceptance granted",
+    "no further audit round"
+  ],
+  "next": "coordinator arranges correction-specific independent verification using README.md instructions"
+}

@@ -44,6 +44,10 @@ class Adapter:
     def cancel(self, session_id):
         return False
 
+    def wait_stopped(self, session_id, timeout=15):
+        """True once the session is known to have ended (default: whatever status reports)."""
+        return self.status(session_id) != "running"
+
     def retrieve_handoff(self, harness, claim):
         """Move a handoff the agent wrote in its worktree into the control inbox."""
         outbox = Path(claim["worktree"]) / ".harness" / "outbox.json"
@@ -169,6 +173,17 @@ class ProcessAdapter(Adapter):
             return False
         _kill_tree(self.sessions[session_id][0])
         return True
+
+    def wait_stopped(self, session_id, timeout=15):
+        """Reap the process; True only when it has exited (POSIX: its whole process group was signalled;
+        Windows: taskkill /T, descendants best effort)."""
+        proc, _, pump = self.sessions[session_id]
+        try:
+            proc.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        pump.join(5)
+        return proc.poll() is not None
 
     def classify_error(self, session_id):
         proc, log, pump = self.sessions[session_id]

@@ -12,7 +12,8 @@
 | Independent adversarial results | `INDEPENDENT_VERIFICATION.md`, `verification/` (reports, reproduction scripts, final re-run) |
 | Hosted CI with exact-checkpoint provenance | `HOSTED_CI.md` |
 | Reproducible end-to-end demonstration | `python examples/demo/run_demo.py`; self-hosting in `REASSESSMENT_INSTRUCTIONS.md`; live gate `verification/live-release-gate-4161dc9.json` |
-| Incremental verification and evidence ledger | `EVIDENCE_LEDGER.md`, `../CI_OPTIMIZATION.md`, `benchmarks/incremental.py` |
+| Incremental verification and evidence ledger | `EVIDENCE_LEDGER.md`, `../CI_OPTIMIZATION.md`, `../../benchmarks/incremental.py` |
+| Bounded final remediation (QA.01–QA.03) | `final-corrections/README.md` |
 | Architecture and security | `../../ARCHITECTURE.md`, `../SECURITY_MODEL.md` |
 | Installation and Windows quick start | `../GETTING_STARTED.md`, `../WINDOWS_SETUP.md`, `../../README.md` |
 | Limitations and risks | `../LIMITATIONS.md`, `EVIDENCE_LEDGER.md` (backlog) |

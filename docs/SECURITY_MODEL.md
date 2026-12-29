@@ -5,6 +5,10 @@ agent does through the harness, and a test proves it. **Cooperative** means it h
 agent or stops accidents, but a hostile process running as your own OS user can get around it.
 **Not protected** is listed so nobody relies on it.
 
+> **Release scope (QA01-03, owner decision IM.07 pending): cooperative, trusted local workflows only.** No
+> controller/worker isolation is configured; do not run untrusted agents or code with these controls as the
+> boundary. See `docs/remediation/final-corrections/OWNER_DECISIONS.md`.
+
 The single most important fact: agents and the commands they write run **as your OS user**. No user-space
 program can fully protect itself from another program with the same rights. The controls below raise the
 cost of abuse and make it detectable; the real boundary for untrusted agents is a separate OS account, VM or
@@ -79,7 +83,13 @@ detectable (the key fingerprint is shown by `harness owner show`, `doctor`, `tru
   required hosted check to report `success` **for that exact SHA**. Missing, pending, skipped, cancelled,
   neutral, failed or wrong-SHA results, an unreadable source, and (with `ci.require_branch_rules`) unknown
   branch rules all block. Results must be keyed by the exact commit; a cached answer is not reused when the
-  required list or the source changes. A tier-4 task in a project **without** `ci.required_hosted_checks` is
+  required list or the source changes; every cached verdict, success included, is reused for at most
+  `poll_seconds`, and the gate is re-applied at every completion, including after the final owner decision.
+- **Pull-request provenance:** for `pull_request` workflows GitHub tests a synthetic merge of the head into the
+  base branch at run time, while check runs report the PR **head** SHA. The gate binds to that head SHA
+  exactly, so a green result certifies "this head, merged with the base as it was when the run started"; if
+  the base has moved since, the result may be stale. The freshness bound limits that window; require
+  "branches must be up to date" in branch protection (owner action O-02) to close it. A tier-4 task in a project **without** `ci.required_hosted_checks` is
   accepted on local checks and records a `release_gate_not_configured` event — configure hosted checks for
   real release checkpoints. The harness never pushes, merges or triggers workflows.
 - Approvals are void once the trusted configuration changes; `restore` accepts only a backup of the same

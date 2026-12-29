@@ -23,9 +23,12 @@ step you authorised) do the outward action.
 `harness approvals approve --task <task>` decides every pending approval of one task with a single unlock
 (each decision is still signed separately).
 
-Each decision records and signs: operation, scope, target, **exact checkpoint** (commit), reason,
-restrictions, expiry, decision, trust hash and the approver's key fingerprint. It covers that commit only; a
-new commit needs a new decision. Existing valid approvals are reused, never asked again. Denial blocks the
+Each decision **signs**: approval id, task, operation, scope, target, **exact checkpoint** (commit),
+restrictions text, decision, expiry, project and trust hash; the approver's key fingerprint is recorded. The
+**reason is shown but not signed** (QA01-05). What is **enforced**: operation, target, exact checkpoint, expiry,
+denial and the trust hash — every completion re-checks every required decision. `scope` and `restrictions` are
+signed owner-facing conditions; the harness does not interpret them. A decision covers that commit only; a new
+commit needs a new decision. Valid approvals are reused; expired ones are asked for again. Denial blocks the
 task.
 
 ## Preauthorization

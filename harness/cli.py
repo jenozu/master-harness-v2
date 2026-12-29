@@ -205,7 +205,8 @@ def cmd_next(a, h):
 
 
 def cmd_start(a, h):
-    result = Scheduler(h, log=(lambda *x: None) if a.json else print).run(dry_run=a.dry_run)
+    result = Scheduler(h, log=(lambda *x: None) if a.json else print).run(
+        dry_run=a.dry_run, max_seconds=getattr(a, "max_seconds", None))
     if a.json or a.dry_run:
         emit(a, result)
     else:
@@ -527,7 +528,10 @@ def parser():
     add("status", cmd_status, "project status")
     add("next", cmd_next, "what is eligible and assigned")
     for name, fn, text in (("start", cmd_start, "run the orchestrator"), ("resume", cmd_resume, "unpause and run")):
-        add(name, fn, text).add_argument("--dry-run", action="store_true")
+        s = add(name, fn, text)
+        s.add_argument("--dry-run", action="store_true")
+        s.add_argument("--max-seconds", type=float, help="optional wall-time budget; live workers keep their claims "
+                                                           "and `resume` continues")
     add("pause", cmd_pause, "stop scheduling").add_argument("--cancel-running", action="store_true")
     add("reconcile", cmd_reconcile, "recover state after an interruption")
     s = add("recover", cmd_recover, "release an interrupted or stale assignment")

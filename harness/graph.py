@@ -8,13 +8,22 @@ NEEDED = {"implemented": 1, "verified": 2, "accepted": 3}
 
 
 def edges(project, tid):
-    """All prerequisites of a task: its own depends_on plus every task of prerequisite phases."""
+    """All prerequisites of a task: its own depends_on plus every task of prerequisite phases. An empty phase is
+    transparent: ordering passes through it to the phases it depends on (QA03-F05), so a chain 1 -> 2 (empty)
+    -> 3 still makes phase-3 tasks wait for phase 1."""
     task = project.tasks[tid]
     out = {d["task"]: d["kind"] for d in task["depends_on"]}
-    for phase in project.phases.get(task["phase"], {}).get("depends_on", []):
-        for other, t in project.tasks.items():
-            if t["phase"] == phase:
-                out.setdefault(other, "verified")
+    seen, frontier = set(), list(project.phases.get(task["phase"], {}).get("depends_on", []))
+    while frontier:
+        phase = frontier.pop()
+        if phase in seen:
+            continue
+        seen.add(phase)
+        members = [other for other, t in project.tasks.items() if t["phase"] == phase]
+        for other in members:
+            out.setdefault(other, "verified")
+        if not members:
+            frontier += project.phases.get(phase, {}).get("depends_on", [])
     return out
 
 
@@ -24,6 +33,13 @@ def validate_graph(project):
         for d in p["depends_on"]:
             if d not in project.phases:
                 problems.append(f"phase {pid}: unknown phase dependency '{d}'")
+    # The phase graph is validated on its own, before task expansion, so cycles through empty phases (and
+    # self-dependencies) are rejected even when no task would reveal them.
+    phase_cycle = find_cycle({pid: [d for d in p["depends_on"] if d in project.phases]
+                              for pid, p in project.phases.items()})
+    if phase_cycle:
+        problems.append("phase dependency cycle: " + " -> ".join(phase_cycle))
+        return problems
     graph = {}
     for tid in project.tasks:
         graph[tid] = []

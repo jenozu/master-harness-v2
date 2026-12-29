@@ -97,6 +97,12 @@ MIGRATIONS = [
         id INTEGER PRIMARY KEY, task_id TEXT, kind TEXT NOT NULL, detail TEXT NOT NULL,
         created TEXT NOT NULL, resolved TEXT, resolved_by TEXT);
     """,
+    # v3 (IM.04, QA03-F02): command-resource reservations held for the actual execution lifetime.
+    """
+    CREATE TABLE resource_reservations(
+        name TEXT PRIMARY KEY, token TEXT NOT NULL, task_id TEXT, pid INTEGER NOT NULL, pid_start TEXT,
+        acquired TEXT NOT NULL);
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 

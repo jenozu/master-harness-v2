@@ -55,9 +55,9 @@ class Impact(Case):
 
     def test_lockfile_change_invalidates_previous_evidence(self):
         h = self.h
-        h.executor.run("t-web", {"main": self.root})
+        h.executor.run("t-web", {"main": self.root}, checkout="verification")  # validated evidence (QA02-F5)
         _, result = self.plan("web/a.js")
-        self.assertIn("still applies", result["checks"][0]["evidence"])
+        self.assertIn("applies (validated", result["checks"][0]["evidence"])
         (self.root / "requirements.lock").write_text("x")
         (self.root / "requirements.txt").write_text("x")
         gitops.git(self.root, "add", "-A")

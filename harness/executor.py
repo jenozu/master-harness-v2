@@ -24,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from . import gitops
@@ -333,12 +334,94 @@ def evidence_key(project, command_id, checkpoints, worktrees, exact):
     With `exact` (final acceptance) or no declared inputs, the whole commit tree counts;
     otherwise only the files matching `inputs` plus dependency lockfiles.
     """
-    return sha(key_parts(project, command_id, checkpoints, worktrees, exact, digest=False))
+    parts = key_parts(project, command_id, checkpoints, worktrees, exact, digest=False)
+    return sha(parts)
+
+
+KEY_POLICY = 2  # v2 (IM.02): dependency closure, uncertain files, effective environment, toolchain, file modes
+# Files whose effect cannot be bounded by a path map (shared build/test/compiler configuration). With no
+# component map, a scoped command's key always covers them; with a map, every unmapped file counts as well.
+CONFIG_FILES = ["**/tsconfig*.json", "**/jsconfig*.json", "**/*.config.js", "**/*.config.cjs", "**/*.config.mjs",
+                "**/*.config.ts", "**/setup.cfg", "**/setup.py", "**/tox.ini", "**/pytest.ini", "**/conftest.py",
+                "**/.babelrc*", "**/.eslintrc*", "**/.npmrc", "**/.nvmrc", "**/.python-version", "**/*.toml",
+                "**/*.ini", "**/*.cfg", "**/*.yaml", "**/*.yml", "**/Makefile", "**/Dockerfile", "**/.env*",
+                "**/*.gradle", "**/pom.xml", "**/*.csproj", "**/go.mod", "**/Cargo.toml"]
+_EXE_HASH = {}
+
+
+def dependency_closure(project, command_id):
+    """Components whose checks include this command, plus everything they transitively depend on."""
+    home = [n for n, c in project.components.items()
+            if command_id in c.get("checks", []) + c.get("integration_checks", [])]
+    closure, frontier = set(home), list(home)
+    while frontier:
+        for dep in project.components.get(frontier.pop(), {}).get("depends_on", []):
+            if dep not in closure:
+                closure.add(dep)
+                frontier.append(dep)
+    return closure
+
+
+def relevant(project, command_id, path):
+    """Does `path` belong in a scoped command's evidence key? Conservative: anything not provably unrelated."""
+    from .ci import BROAD, DOCS
+    command = project.commands[command_id]
+    name = path.rsplit("/", 1)[-1]
+    if any(path_match(path, g) for g in command["inputs"]) or any(path_match(name, g) for g in LOCKFILES):
+        return True
+    if any(path_match(path, g) for g in BROAD + CONFIG_FILES + project.ci.get("broad_paths", [])):
+        return True
+    if not project.components:
+        return False  # declared inputs + shared configuration only (documented)
+    owners = [n for n, c in project.components.items() if any(path_match(path, g) for g in c.get("paths", []))]
+    if owners:
+        return bool(set(owners) & dependency_closure(project, command_id))
+    docs = project.ci.get("docs_paths", DOCS)
+    return not any(path_match(path, g) for g in docs)  # unmapped: impact unknown, so it counts
+
+
+def _file_identity(path):
+    """sha256 of a program file, cached by (path, size, mtime); None when it cannot be read."""
+    try:
+        st = os.stat(path)
+        key = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
+        if key not in _EXE_HASH:
+            _EXE_HASH[key] = file_sha(path)
+        return _EXE_HASH[key]
+    except OSError:
+        return None
+
+
+def environment_identity(project, command, cwd):
+    """The effective execution environment a result depends on (QA02-F3): inherited variables the process
+    actually receives, the command's own variables and passed-through values (hashed), isolation policy, and
+    the identity of the executable and declared toolchain programs. Returns (parts, complete)."""
+    inherited = {k: os.environ[k] for k in sorted(os.environ) if k.upper() in BASE_ENV
+                 and k.upper() not in ("TEMP", "TMP", "TMPDIR")}
+    complete = True
+    path_env = safe_path(os.environ.get("PATH", ""), [str(project.root)])
+    exe = resolve(command, cwd, path_env) if Path(cwd).is_dir() else None
+    tools = {"argv0": "missing"}  # a missing program cannot pass, so its absence is a stable identity
+    if exe:
+        tools["argv0"] = _file_identity(exe)
+        complete = tools["argv0"] is not None
+    for name in command.get("toolchain", []):
+        program = shutil.which(name, path=path_env)
+        tools[name] = _file_identity(program) if program else None
+        complete = complete and tools[name] is not None
+    if exe and interpreter(command["argv"][0]) == "python":
+        tools["python_version"] = ".".join(map(str, _python_version(exe) or ("?",)))
+    return {"inherited": {k: sha(v)[:16] for k, v in inherited.items()},
+            "command_env": command["env"], "passthrough": {n: sha(os.environ.get(n, ""))[:16]
+                                                           for n in command["env_passthrough"]},
+            "policy": {"isolate_home": bool(project.security.get("isolate_home")),
+                       "network_isolation": project.security.get("network_isolation", "best-effort")},
+            "tools": tools}, complete
 
 
 def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
-    """The evidence key's components. With `digest`, each component is reduced to a short hash so it can be
-    stored with a run and compared later to explain *why* evidence was invalidated."""
+    """The evidence key's components (policy v2). With `digest`, each component is reduced to a short hash so it
+    can be stored with a run and compared later to explain *why* evidence was invalidated."""
     command = project.commands[command_id]
     content = {}
     for repo, commit in checkpoints.items():
@@ -348,17 +431,22 @@ def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
         elif not command["inputs"]:
             content[repo] = gitops.tree(cwd, commit)
         else:
-            files = gitops.tracked(cwd, commit)
-            content[repo] = {p: b for p, b in files.items()
-                             if any(path_match(p, g) for g in command["inputs"])
-                             or any(path_match(p.rsplit("/", 1)[-1], g) for g in LOCKFILES)}
-    passthrough = {n: sha(os.environ.get(n, "")) for n in command["env_passthrough"]}
-    parts = {"command": command_id, "definition": definition_hash(command), "content": content,
+            files = gitops.tracked(cwd, commit, with_mode=True)
+            content[repo] = {p: b for p, b in files.items() if relevant(project, command_id, p)}
+    primary = worktrees.get(command["repository"]) or next(iter(worktrees.values()))
+    env, complete = environment_identity(project, command, inside(primary, command["cwd"]))
+    if not complete:  # unknown environment: never reusable (conservative fallback)
+        env["unverifiable"] = uuid.uuid4().hex
+    parts = {"policy": KEY_POLICY, "command": command_id, "definition": definition_hash(command), "content": content,
              "platform": [platform.system(), platform.machine()], "python": platform.python_version(),
-             "env": passthrough}
+             "env": env, "closure": sorted(dependency_closure(project, command_id))}
     if not digest:
         return parts
     out = {k: sha(v)[:16] for k, v in parts.items()}
+    out["policy"] = KEY_POLICY
+    out["env_parts"] = {k: sha(v)[:16] for k, v in env.items()}
+    out["env_vars"] = env["inherited"]
+    out["tools"] = env["tools"]
     out["scope"] = "exact-commit" if exact else ("declared-inputs" if command["inputs"] else "whole-tree")
     out["content_files"] = {repo: (sorted(c) if isinstance(c, dict) else None) for repo, c in content.items()}
     return out

@@ -26,7 +26,8 @@ class MigrationFromV1(Case):
         self.assertEqual(tasks["T4"]["type"], "HUMAN")
         self.assertEqual(tasks["T5"]["type"], "HUMAN", "unimportable check becomes a human task")
         self.assertIn("T3.1", tasks)
-        self.assertEqual(tasks["T3"]["depends_on"], ["T1"], "a finished V1 task is not a satisfied dependency")
+        self.assertEqual(tasks["T3"]["depends_on"], ["T1", "T2"], "a finished V1 task stays a prerequisite")
+        self.assertEqual(tasks["T2"]["type"], "HUMAN", "kept as a blocking re-verification placeholder")
         self.assertEqual([d["id"] for d in draft["imported_as_done_unverified"]], ["T2"])
         self.assertEqual(draft["commands"]["commands"]["t1-1"]["argv"][0], "{python}")
         self.assertTrue(any("T5" in r for r in draft["review_needed"]))
@@ -37,4 +38,4 @@ class MigrationFromV1(Case):
         (folder / "commands.json").write_text(json.dumps(draft["commands"]))
         (folder / "plan.json").write_text(json.dumps(draft["plan"]))
         project = Project(self.root)  # passes V2 validation as converted
-        self.assertEqual(len(project.tasks), 5)
+        self.assertEqual(len(project.tasks), 6)

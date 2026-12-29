@@ -162,13 +162,13 @@ def gate(h, sha, repository=None, task_id=None, force=False):
                             sha, repo)
         if prior and prior["source"] != fingerprint:
             prior = None
-        if prior and prior["verdict"] == ELIGIBLE:
-            return {"verdict": ELIGIBLE, "reasons": [], "record": prior["id"], "cached": True}
         if prior:
             age = time.time() - _epoch(prior["created"])
-            if age < poll:  # bounded polling: no repeated API calls inside the interval
+            # QA01-02: every cached verdict, success included, is fresh for at most poll_seconds. A re-run
+            # check, a revoked condition or a new branch rule can change eligibility at the same commit.
+            if age < poll:
                 return {"verdict": prior["verdict"], "reasons": json.loads(prior["reasons"]),
-                        "record": prior["id"], "cached": True}
+                        "record": prior["id"], "cached": True, "age_seconds": round(age, 1)}
     observed, source_name = {"check_runs": [], "statuses": [], "required_by_rules": None}, hosted.get("type", "none")
     try:
         source = source_from(hosted, h.project.root)

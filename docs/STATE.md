@@ -8,6 +8,9 @@
 
 **Read first:** `docs/remediation/README.md` → checklist, findings matrix, spec compliance, decisions.
 
+**Latest:** bounded final remediation of QA.01–QA.03 (`docs/remediation/final-corrections/`). Owner
+decisions IM.06/IM.07 pending; release scope is cooperative, trusted local workflows only.
+
 ## Next
 1. Independent reassessment: `docs/remediation/REASSESSMENT_INSTRUCTIONS.md`.
 2. Owner gates O-01..O-05 (`docs/remediation/DECISION_REGISTER.md`): separate OS account, branch protection

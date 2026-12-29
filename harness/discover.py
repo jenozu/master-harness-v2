@@ -186,7 +186,10 @@ def plan_from_v1(data, source):
         status = t.get("status", "pending")
         title = t.get("title", my_id)
         if status in ("done", "cancelled"):
-            done.append({"id": my_id, "title": title, "v1_status": status})
+            done.append({"id": my_id, "title": title, "v1_status": status,
+                         "phase": str(t.get("phase", phase if phase is not None else phases[0]["id"]))})
+            for sub in t.get("subtasks", []):
+                convert(sub, parent=t["id"], phase=phase)
             return
         ph = str(t.get("phase", phase if phase is not None else phases[0]["id"]))
         if ph not in known:
@@ -233,12 +236,36 @@ def plan_from_v1(data, source):
 
     for t in tag.get("tasks", []):
         convert(t)
-    ids = {t["id"] for t in tasks} | {d["id"] for d in done}
-    for t in tasks:
-        t["depends_on"] = [d for d in t["depends_on"] if d in ids and d not in {x["id"] for x in done}]
+    # QA03-F04: no prerequisite is ever dropped. A prerequisite that V1 marked done, cancelled, or that does not
+    # exist becomes a blocking HUMAN placeholder with the same id; dependents wait until the owner resolves it
+    # (re-verify the done work, decide about the cancelled one, or fix the reference) or edits the draft.
+    open_ids = {t["id"] for t in tasks}
+    by_id = {d["id"]: d for d in done}
+    referenced = {d for t in tasks for d in t["depends_on"]}
+    missing = []
+    for ref in sorted(referenced - open_ids):
+        prior = by_id.get(ref)
+        ph = prior["phase"] if prior and prior["phase"] in known else phases[0]["id"]
+        if prior and prior["v1_status"] == "done":
+            title, why = f"Confirm V1 work still holds: {prior['title']}", "completed in V1 but not re-verified"
+        elif prior:
+            title, why = f"Decide about cancelled V1 prerequisite: {prior['title']}", "cancelled in V1"
+        else:
+            title, why = f"Resolve missing V1 reference {ref}", "referenced by a task but absent from the V1 file"
+            missing.append(ref)
+        dependents = sorted(t["id"] for t in tasks if ref in t["depends_on"])
+        tasks.append({"id": ref, "phase": ph, "title": title, "type": "HUMAN",
+                      "objective": f"{ref} is a prerequisite of {', '.join(dependents)} ({why}). Approve once it is "
+                                   "satisfied, or edit the draft to remove the dependency deliberately.",
+                      "depends_on": [], "migration_placeholder": why})
+        review.append(f"{ref}: {why}; kept as a blocking placeholder for {', '.join(dependents)}")
+    for d in done:
+        d["placeholder"] = d["id"] in referenced
     return {"plan": {"phases": phases, "tasks": tasks},
             "commands": {"commands": commands},
-            "imported_as_done_unverified": done, "review_needed": review,
+            "imported_as_done_unverified": [d for d in done if d["v1_status"] == "done"],
+            "imported_as_cancelled": [d for d in done if d["v1_status"] == "cancelled"],
+            "missing_references": missing, "review_needed": review,
             "project": meta.get("project", ""), "goal": meta.get("goal", ""),
             "review_me": "Draft converted from master-harness. Nothing was run or trusted. Review plan.draft.json and "
                          "commands.proposed.json, copy what you approve, then run `harness validate` and `harness trust`."}

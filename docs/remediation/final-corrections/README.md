@@ -1,0 +1,19 @@
+# Bounded final remediation (QA.01, QA.02, QA.03)
+
+**Not accepted.** Release scope: cooperative, trusted local workflows only, until owner decisions IM.06/IM.07.
+
+| File | Contents |
+|---|---|
+| [CORRECTION_REGISTER.md](CORRECTION_REGISTER.md) | every finding → package, files, regression tests, acceptance criterion, status |
+| [EVIDENCE.md](EVIDENCE.md) | what was reused, executed, deferred; incremental measurements |
+| [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | IM.06 (cryptography) and IM.07 (controller/worker isolation): options, implications, acceptance criteria |
+| [HANDOFF.json](HANDOFF.json) | machine-readable status for the coordinator |
+
+Regression tests: `tests/test_final_corrections.py` (30 tests), plus updated `tests/test_migration_v1.py` and
+`tests/test_ci_multirepo_cli.py`.
+
+## Targeted reassessment instructions
+Re-run only these; everything else is unchanged evidence.
+- **QA.01:** `python -m unittest tests.test_final_corrections.IM01Acceptance` (from `tests/`: `test_final_corrections.IM01Acceptance`), then your own `targeted_checks.py` and `cache_check.py` with the expectations inverted. Review `harness/core.py` `acceptance`/`finalize`/`_finish_approved`/`reconcile`, `harness/hosted_ci.py` `gate`, `docs/APPROVAL_POLICY.md`, the release-scope note in `docs/SECURITY_MODEL.md`. QA01-03/04 are owner decisions (not implemented).
+- **QA.02:** `test_final_corrections.IM02Incremental` and `IM01Acceptance.test_qa02_f4_*`, then your `qa02_*.py` scripts. Review `harness/executor.py` `KEY_POLICY`, `dependency_closure`, `relevant`, `environment_identity`, `key_parts`; `harness/ci.py` evidence labelling; `harness/incremental.py` reasons; `benchmarks/incremental.py`.
+- **QA.03:** `test_final_corrections.IM03Scheduler`, `IM04Resources`, `IM05MigrationAndGraph`, `test_migration_v1`, then `qa03_repro.py` (its five assertions should now fail as intended). Review `harness/scheduler.py` `run`/`cancel_all`/`_budget`, `harness/adapters.py` `wait_stopped`, `harness/core.py` `reserve`/`run_checks`/`verify`, `harness/db.py` v3, `harness/discover.py` `plan_from_v1`, `harness/graph.py`.
