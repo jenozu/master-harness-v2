@@ -13,7 +13,8 @@ from harness.util import ConfigError, HarnessError, Refused
 SNEAK = """import pathlib, subprocess
 pathlib.Path("sneaky.txt").write_text("x")
 subprocess.run(["git", "add", "sneaky.txt"], check=True)
-subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "sneak"], check=True)
+subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", "commit", "-qm",
+                "sneak"], check=True)
 """
 
 

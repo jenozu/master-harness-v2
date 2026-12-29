@@ -30,6 +30,14 @@ try:
 except OSError as e:
     print("blocked", e); sys.exit(0)
 """
+SIGN = """import subprocess, sys
+# Ask git to sign even if the user's config does not; the harness must refuse to reach any signing program.
+cfg = subprocess.run(["git", "config", "--get-all", "gpg.ssh.program"], capture_output=True, text=True).stdout
+r = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit", "--allow-empty", "-S", "-qm", "s"],
+                   capture_output=True, text=True)
+print(cfg.strip(), r.returncode, r.stderr[-200:])
+sys.exit(0 if r.returncode != 0 and "harness-signing-disabled" in cfg else 1)
+"""
 LEAK = """import os
 print("token is", os.environ.get("DEMO_TOKEN"))
 print("also ghp_" + "A" * 36)
@@ -281,6 +289,14 @@ class PublishingIsolation(Case):
         finally:
             del os.environ["DEMO_TOKEN"]
         self.assertEqual(gitops.rev(bare, "refs/heads/main"), before)
+
+
+class SigningIsolation(Case):
+    def test_a_command_cannot_sign_with_the_owners_key(self):
+        h = self.project([{"id": "S", "phase": "1", "type": "SCRIPT", "verify": ["s"]}],
+                         {"s": {"argv": ["{python}", "sign.py"]}}, files={"sign.py": SIGN})
+        result = h.run_checks(["s"], {"main": self.root}, reuse=False)[0]
+        self.assertEqual(result["status"], "PASSED", h.executor.excerpt(result))
 
 
 class Secrets(Case):

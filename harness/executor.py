@@ -76,7 +76,10 @@ def redact_obj(obj, secrets=None):
 
 def git_isolation():
     """Environment that stops git (run by a command or an agent) from authenticating or pushing."""
-    pairs = [("credential.helper", ""), ("core.askPass", ""), ("core.sshCommand", "harness-ssh-disabled")]
+    # Signing with the owner's key is a credential use too (found by running the harness on itself).
+    pairs = [("credential.helper", ""), ("core.askPass", ""), ("core.sshCommand", "harness-ssh-disabled"),
+             ("commit.gpgsign", "false"), ("tag.gpgsign", "false"), ("gpg.program", "harness-signing-disabled"),
+             ("gpg.ssh.program", "harness-signing-disabled"), ("gpg.x509.program", "harness-signing-disabled")]
     pairs += [(f"url.{PUSH_DISABLED}.pushInsteadOf", p) for p in PUSH_PREFIXES]
     env = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "harness-askpass-disabled",
            "SSH_ASKPASS": "harness-askpass-disabled", "GIT_SSH": "harness-ssh-disabled",

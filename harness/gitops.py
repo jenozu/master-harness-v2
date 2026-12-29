@@ -6,7 +6,10 @@ from pathlib import Path
 
 from .util import FileLock, HarnessError
 
-IDENTITY = ["-c", "user.name=harness", "-c", "user.email=harness@localhost"]
+# The harness's own commits (prerequisite merges, mock agents) are local candidates: never signed with the
+# owner's signing key, and never dependent on a signing agent being reachable.
+IDENTITY = ["-c", "user.name=harness", "-c", "user.email=harness@localhost", "-c", "commit.gpgsign=false",
+            "-c", "tag.gpgsign=false"]
 # Hooks and fsmonitor are programs an agent could plant; the harness's own git calls never run them.
 SAFE = ["-c", "core.quotepath=off", "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false"]
 
