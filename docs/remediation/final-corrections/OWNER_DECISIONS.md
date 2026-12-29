@@ -5,6 +5,9 @@ security setting changed and no sandbox built.
 
 ## IM.06 — QA01-04: replace custom signing and key sealing
 
+> **Decided (D.01, approved): option A, implemented.** The "Today" text below describes the code before the
+> decision; see `docs/OWNER_KEY_MIGRATION.md`.
+
 **Today:** `harness/authz.py` implements RSA-FDH signing, prime generation and passphrase sealing with the
 standard library. It works and is tested, but has had no specialist review, so it gives no production
 cryptographic assurance.
@@ -26,6 +29,9 @@ and migration tests pass on Windows, macOS and Linux hosted CI; the stdlib-only 
 the exception (option A) or the external program requirement (option B).
 
 ## IM.07 — QA01-03: controller/worker isolation
+
+> **Decided (D.02, approved):** V2.0 is a restricted release; isolation is the mandatory V2.1 milestone and is
+> not implemented now. "Today" below still describes the current state. See `docs/RELEASE_V2_0_RESTRICTIONS.md`.
 
 **Today:** workers (agents and check commands) run as the same OS user as the controller, so they can read or
 write `state.db`, the owner key file, harness code, credentials and evidence. The security model already

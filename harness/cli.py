@@ -56,8 +56,9 @@ def cmd_owner(a):
         first = getpass.getpass("New owner passphrase (8+ characters; it is never stored): ")
         if getpass.getpass("Repeat: ") != first:
             raise Refused("the passphrases differ")
-        sealed = authz.create_key_file(first, path=getattr(a, "key_file", None))
-        print(f"owner key {sealed['fingerprint']} written to {getattr(a, "key_file", None) or authz.key_path()} (Ed25519, format 2, encrypted). Keep a backup of "
+        target = getattr(a, "key_file", None) or authz.key_path()
+        sealed = authz.create_key_file(first, path=target)
+        print(f"owner key {sealed['fingerprint']} written to {target} (Ed25519, format 2, encrypted). Keep a backup of "
               "this file; without it and the passphrase nobody can approve for your projects.")
         return
     if a.action == "show":

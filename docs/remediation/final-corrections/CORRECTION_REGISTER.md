@@ -5,7 +5,7 @@ QA.02 `audit/qa-02-efficiency` @ `ec11932` (PR #4), QA.03 `audit/qa-03-orchestra
 Implementation checkpoint before this work: `build/v2` @ `f7aaebc` (verified remote). Finding IDs are the
 reassessments' own.
 
-Status: ✅ corrected and regression-tested · 📄 documentation corrected · 🔒 owner decision (not implemented) ·
+Status: ✅ corrected and regression-tested · 📄 documentation corrected · 🔒 owner decision pending (none remain) ·
 🗂 backlog (non-blocking).
 
 | Finding | Severity / class | Package | Source files changed | Regression tests (`tests/test_final_corrections.py` unless noted) | Acceptance criterion | Status |

@@ -1,12 +1,14 @@
 # Bounded final remediation (QA.01, QA.02, QA.03)
 
-**Not accepted.** Release scope: cooperative, trusted local workflows only, until owner decisions IM.06/IM.07.
+**Not accepted.** Owner decisions D.01 (IM.06) and D.02 (IM.07) were approved on 2026-12-29. IM.06 is implemented;
+IM.07 is documented: V2.0 is a restricted release for trusted, cooperative agents on controlled, low-risk projects,
+and hardened isolation is the mandatory V2.1 milestone.
 
 | File | Contents |
 |---|---|
 | [CORRECTION_REGISTER.md](CORRECTION_REGISTER.md) | every finding → package, files, regression tests, acceptance criterion, status |
 | [EVIDENCE.md](EVIDENCE.md) | what was reused, executed, deferred; incremental measurements |
-| [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | IM.06 (cryptography) and IM.07 (controller/worker isolation): options, implications, acceptance criteria |
+| [OWNER_DECISIONS.md](OWNER_DECISIONS.md) | IM.06 (cryptography; **approved and implemented**) and IM.07 (isolation; **approved, documentation only, isolation deferred to V2.1**): options considered and the decision record |
 | [HANDOFF.json](HANDOFF.json) | machine-readable status for the coordinator |
 
 Regression tests: `tests/test_final_corrections.py` (30 tests), plus updated `tests/test_migration_v1.py` and

@@ -6,7 +6,7 @@
   "branch": "build/v2",
   "pr": 1,
   "previous_checkpoint": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
-  "implementation_checkpoint": "the commit that adds this file; exact SHA in the PR #1 description",
+  "implementation_checkpoint": "exact SHA in the PR #1 description (the commit that last changes this file is the checkpoint's parent or the checkpoint itself)",
   "inputs": {
     "QA.01": {
       "branch": "audit/qa-01-security",
@@ -59,8 +59,9 @@
     "verification_seconds": 5.96
   },
   "hosted_ci": {
-    "52600138823@228876489bd77facc3a68607cbff5a98f766fa08": "ubuntu x2, windows, changes success; macOS in progress at single check",
-    "final": "see PR #1 description (checked once after push)"
+    "52600138823@228876489bd77facc3a68607cbff5a98f766fa08": "all six checks success, including macOS and required",
+    "final": "fix commit; see PR #1 description",
+    "52602086307@6ee87b84bb17f9df6dfe7459fda5109fc3b3591c": "FAILED on ubuntu 3.10 (f-string syntax, harness/cli.py:60); 3.12 jobs passed; macOS cancelled; required failed"
   },
   "not_done": [
     "no merge",
@@ -85,5 +86,9 @@
     "G4 real-agent trial",
     "G5 owner acceptance (V2.0 restricted)",
     "V2.1 hardened isolation and non-blocking external waits before unrestricted/unattended use"
-  ]
+  ],
+  "py310_fix": {
+    "cause": "nested double quotes in an f-string (Python 3.12+ only)",
+    "check": "py_compile of every tracked .py under Python 3.10.20; test_ci_multirepo_cli, test_owner_crypto, OwnerAuthorization on 3.10: 30 tests OK"
+  }
 }
