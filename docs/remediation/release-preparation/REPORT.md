@@ -34,5 +34,6 @@ The commit after the implementation checkpoint adds this folder and one Python-v
 5. `doctor` does not check that `cryptography` is importable, and `harness/__init__.py` still says "standard
    library only". Both left unchanged to keep application code at the reviewed state.
 6. Nonblocking: QA02-N1, QA03-R2-N01. V2.1: macOS, hardened isolation, non-blocking external waits.
-7. `pull_request` runs check out GitHub's merge of the head into `main`. `main` is an ancestor of `build/v2`,
-   so the tested files equal the head's while that holds.
+7. `pull_request` runs check out GitHub's merge of the head into `main`, not the head itself. `main` (`1bfad70`)
+   has two commits that `build/v2` lacks, a change and its revert, with no net file difference. A local trial
+   merge gave a tree identical to `build/v2`, so the tested files equal the head's while `main` is unchanged.
