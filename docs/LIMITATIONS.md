@@ -19,7 +19,9 @@
   impossible. Use a separate OS account for untrusted agents (owner decision O-01).
 - Agent-side git isolation is cooperative; server-side branch protection is the enforcement (O-02).
 - No network enforcement on Windows or macOS; Windows grandchild processes of a check can outlive a crash.
-- The owner signature primitive (stdlib RSA-FDH) and key sealing have not been reviewed by a cryptographer.
+- Owner signing uses the `cryptography` library (Ed25519, D.01). The harness's own protocol (payloads, binding,
+  handover) has not been reviewed by a cryptographer.
+- V2.0 is a restricted release (D.02): see `docs/RELEASE_V2_0_RESTRICTIONS.md`.
 - Redaction is pattern- and value-based.
 
 ## Not built (outside scope or deliberately absent)

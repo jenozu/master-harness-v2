@@ -1,4 +1,4 @@
-# Owner decisions required (Phase 2, not implemented)
+# Owner decisions (Phase 2) — decided 2026-12-29
 
 Nothing here was implemented: no cryptographic dependency was added, no OS account created, no system
 security setting changed and no sandbox built.
@@ -52,5 +52,5 @@ documented, repeatable verification steps for Windows (the owner's platform) and
 ## Decision record
 | ID | Decision | Owner answer |
 |---|---|---|
-| IM.06 | A / B / C | pending |
-| IM.07 | A / B / C | pending |
+| IM.06 | D.01: A, the `cryptography` library, with a narrow exception to stdlib-only | **APPROVED**, implemented: Ed25519 plus encrypted PKCS#8, key format 2, format-1 handover only (`docs/OWNER_KEY_MIGRATION.md`, `tests/test_owner_crypto.py`) |
+| IM.07 | D.02: restricted V2.0 release; hardened isolation is a mandatory V2.1 milestone | **APPROVED**, documentation only: `docs/RELEASE_V2_0_RESTRICTIONS.md`; isolation not implemented (by decision) |

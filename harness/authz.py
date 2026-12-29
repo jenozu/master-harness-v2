@@ -1,4 +1,4 @@
-"""Owner authorization (remediation SEC-04, SEC-02).
+"""Owner authorization (remediation SEC-04, SEC-02; owner decision D.01 / IM.06).
 
 The owner holds a signing key that is stored only in encrypted form and unlocked by a passphrase typed at
 a terminal. Trust of the configuration, every approval decision and every exceptional owner transition is
@@ -7,164 +7,180 @@ harness verifies signatures with the public key, so automatic acceptance needs n
 process that lacks the passphrase cannot produce a valid decision even if it deletes HARNESS_AGENT_ID or
 calls the library directly.
 
-Primitive: RSA with a full-domain SHA-256 hash (RSA-FDH), implemented with the standard library because
-the project allows no third-party dependencies. Private key at rest: PBKDF2-HMAC-SHA256 (600k iterations)
-derives an encryption key and a MAC key; HMAC-SHA256 in counter mode is the keystream and the ciphertext
-is authenticated (encrypt-then-MAC). This construction has NOT been independently reviewed by a
-cryptographer; see docs/SECURITY_MODEL.md for what it does and does not protect against.
+Primitives (key format 2): Ed25519 signatures and passphrase-encrypted PKCS#8 storage, both from the
+maintained `cryptography` library (the one authorized exception to the standard-library-only rule).
+
+Key format 1 (stdlib RSA-FDH, hand-written stream cipher) is LEGACY. Its signatures are no longer accepted
+for any authorization. A format-1 key file can still be unlocked for exactly one purpose: signing the
+handover of a project to a format-2 key (`harness owner rebind`). See docs/OWNER_KEY_MIGRATION.md.
 """
 import getpass
 import hashlib
 import hmac
 import json
 import os
-import secrets
 from pathlib import Path
 
 from .util import HarnessError, Refused, canonical, interactive_terminal, iso
 
-KDF_ITERATIONS = 600_000
-DEFAULT_BITS = 3072
-MIN_BITS = 1024  # tests use small keys for speed; production keys are created with DEFAULT_BITS
-SMALL_PRIMES = [p for p in range(3, 2000, 2) if all(p % d for d in range(3, int(p ** 0.5) + 1, 2))]
+KEY_FORMAT = "master-harness-owner-key/2"
+LEGACY_FORMAT = "master-harness-owner-key/1"
+ALG = "ed25519"
+MIN_PASSPHRASE = 8
 
 
-def _is_probable_prime(n, rounds=40):
-    if n < 2:
-        return False
-    for p in SMALL_PRIMES:
-        if n % p == 0:
-            return n == p
-    d, r = n - 1, 0
-    while d % 2 == 0:
-        d //= 2
-        r += 1
-    for _ in range(rounds):
-        a = secrets.randbelow(n - 3) + 2
-        x = pow(a, d, n)
-        if x in (1, n - 1):
-            continue
-        for _ in range(r - 1):
-            x = pow(x, 2, n)
-            if x == n - 1:
-                break
-        else:
-            return False
-    return True
+def _crypto():
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from cryptography.exceptions import InvalidSignature
+    except ImportError:  # pragma: no cover - exercised only on a broken install
+        raise HarnessError("owner signing needs the `cryptography` package: python -m pip install cryptography")
+    return serialization, ed25519, InvalidSignature
 
 
-def _prime(bits):
-    while True:
-        candidate = secrets.randbits(bits) | (3 << (bits - 2)) | 1
-        if _is_probable_prime(candidate):
-            return candidate
-
-
-def _fdh(message: bytes, n: int) -> int:
-    """Full-domain hash: SHA-256 in counter mode stretched to the modulus size, reduced mod n."""
-    size = (n.bit_length() + 7) // 8
-    out, counter = b"", 0
-    while len(out) < size:
-        out += hashlib.sha256(b"harness-fdh" + counter.to_bytes(4, "big") + message).digest()
-        counter += 1
-    return int.from_bytes(out[:size], "big") % n
+def _message(payload) -> bytes:
+    return b"master-harness/sig/2\0" + canonical(payload).encode()
 
 
 def fingerprint(public):
+    """Fingerprint of a public record. Legacy RSA records keep their format-1 fingerprint."""
+    if public.get("alg") == ALG:
+        return hashlib.sha256(canonical({"alg": ALG, "key": public["key"]}).encode()).hexdigest()[:32]
     return hashlib.sha256(canonical({"n": str(public["n"]), "e": public["e"]}).encode()).hexdigest()[:32]
 
 
 def public_from_json(data):
-    pub = {"n": int(data["n"]), "e": int(data["e"])}
-    if pub["n"].bit_length() < MIN_BITS or pub["e"] < 3:
-        raise Refused("owner public key is too weak")
-    return pub
+    """Normalise a stored public record. A legacy RSA record is returned marked legacy; it verifies nothing."""
+    if not isinstance(data, dict):
+        raise Refused("owner public key record is malformed")
+    if data.get("alg") == ALG:
+        key = str(data.get("key", ""))
+        try:
+            raw = bytes.fromhex(key)
+        except ValueError:
+            raw = b""
+        if len(raw) != 32:
+            raise Refused("owner public key record is malformed")
+        return {"alg": ALG, "key": key.lower()}
+    if "n" in data and "e" in data:
+        return {"alg": "legacy-rsa-fdh", "n": int(data["n"]), "e": int(data["e"])}
+    raise Refused("owner public key record is malformed")
+
+
+def is_legacy(public):
+    return public.get("alg") != ALG
 
 
 def verify(public, payload, signature) -> bool:
+    """True only for a valid Ed25519 signature over this exact payload. Legacy keys verify nothing."""
+    if not public or is_legacy(public) or not isinstance(signature, str):
+        return False
+    serialization, ed25519, InvalidSignature = _crypto()
     try:
-        sig = int(signature, 16)
-    except (TypeError, ValueError):
+        key = ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(public["key"]))
+        key.verify(bytes.fromhex(signature), _message(payload))
+        return True
+    except (ValueError, InvalidSignature):
         return False
-    n, e = public["n"], public["e"]
-    if not 0 < sig < n:
-        return False
-    return pow(sig, e, n) == _fdh(canonical(payload).encode(), n)
 
 
 class Signer:
-    """An unlocked owner key. Lives only in the memory of an owner-run process."""
+    """An unlocked format-2 owner key. Lives only in the memory of an owner-run process."""
+
+    legacy = False
 
     def __init__(self, private):
+        serialization, ed25519, _ = _crypto()
+        if not isinstance(private, ed25519.Ed25519PrivateKey):
+            raise Refused("an owner signer needs an Ed25519 private key")
         self._k = private
-        self.public = {"n": private["n"], "e": private["e"]}
+        raw = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        self.public = {"alg": ALG, "key": raw.hex()}
         self.fingerprint = fingerprint(self.public)
 
     def sign(self, payload) -> str:
-        k = self._k
-        m = _fdh(canonical(payload).encode(), k["n"])
-        # CRT
-        s1, s2 = pow(m, k["dp"], k["p"]), pow(m, k["dq"], k["q"])
-        h = (k["qinv"] * (s1 - s2)) % k["p"]
-        sig = s2 + h * k["q"]
-        assert pow(sig, k["e"], k["n"]) == m
-        return format(sig, "x")
+        return self._k.sign(_message(payload)).hex()
 
 
-def generate(bits=DEFAULT_BITS):
-    e = 65537
-    while True:
-        p, q = _prime(bits // 2), _prime(bits - bits // 2)
-        if p == q:
-            continue
-        phi = (p - 1) * (q - 1)
-        try:
-            d = pow(e, -1, phi)
-        except ValueError:
-            continue
-        return {"n": p * q, "e": e, "d": d, "p": p, "q": q, "dp": d % (p - 1), "dq": d % (q - 1),
-                "qinv": pow(q, -1, p)}
+class LegacySigner:
+    """An unlocked format-1 key. It can only sign the handover of a project to a format-2 key."""
+
+    legacy = True
+
+    def __init__(self, private):
+        self._k = private
+        self.public = {"alg": "legacy-rsa-fdh", "n": private["n"], "e": private["e"]}
+        self.fingerprint = fingerprint(self.public)
+
+    def sign(self, payload) -> str:
+        if not (isinstance(payload, dict) and payload.get("kind") == "rebind"):
+            raise Refused("a legacy (format 1) owner key may only hand a project over to a new key; "
+                          "see docs/OWNER_KEY_MIGRATION.md")
+        k, size = self._k, (self._k["n"].bit_length() + 7) // 8
+        out, counter = b"", 0
+        while len(out) < size:
+            out += hashlib.sha256(b"harness-fdh" + counter.to_bytes(4, "big") + canonical(payload).encode()).digest()
+            counter += 1
+        m = int.from_bytes(out[:size], "big") % k["n"]
+        return format(pow(m, k["d"], k["n"]), "x")
 
 
-def _keys(passphrase, salt, iterations):
-    material = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, iterations, dklen=64)
-    return material[:32], material[32:]
+def generate(bits=None):
+    """A new Ed25519 private key. `bits` is accepted for call compatibility and ignored."""
+    _, ed25519, _ = _crypto()
+    return ed25519.Ed25519PrivateKey.generate()
 
 
-def _stream(key, nonce, length):
-    out, counter = b"", 0
-    while len(out) < length:
-        out += hmac.new(key, nonce + counter.to_bytes(8, "big"), hashlib.sha256).digest()
-        counter += 1
-    return out[:length]
+def seal(private, passphrase, iterations=None):
+    """Encrypt a key for storage. `iterations` is ignored: the library chooses its KDF parameters."""
+    if len(passphrase) < MIN_PASSPHRASE:
+        raise Refused(f"the owner passphrase must have at least {MIN_PASSPHRASE} characters")
+    serialization, _, _ = _crypto()
+    pem = private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.BestAvailableEncryption(passphrase.encode("utf-8")))
+    signer = Signer(private)
+    return {"format": KEY_FORMAT, "alg": ALG, "private_pkcs8_pem": pem.decode("ascii"),
+            "public": signer.public, "fingerprint": signer.fingerprint, "created": iso()}
 
 
-def seal(private, passphrase, iterations=KDF_ITERATIONS):
-    if len(passphrase) < 8:
-        raise Refused("the owner passphrase must have at least 8 characters")
-    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(16)
-    enc, mac = _keys(passphrase, salt, iterations)
-    plain = canonical({k: str(v) for k, v in private.items()}).encode()
-    cipher = bytes(a ^ b for a, b in zip(plain, _stream(enc, nonce, len(plain))))
-    tag = hmac.new(mac, salt + nonce + cipher, hashlib.sha256).hexdigest()
-    pub = {"n": str(private["n"]), "e": private["e"]}
-    return {"format": "master-harness-owner-key/1", "kdf": "pbkdf2-sha256", "iterations": iterations,
-            "salt": salt.hex(), "nonce": nonce.hex(), "ciphertext": cipher.hex(), "tag": tag,
-            "public": pub, "fingerprint": fingerprint({"n": private["n"], "e": private["e"]}), "created": iso()}
-
-
-def unseal(sealed, passphrase) -> Signer:
+def _legacy_unseal(sealed, passphrase):
     try:
         salt, nonce = bytes.fromhex(sealed["salt"]), bytes.fromhex(sealed["nonce"])
         cipher = bytes.fromhex(sealed["ciphertext"])
-        enc, mac = _keys(passphrase, salt, int(sealed["iterations"]))
+        material = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, int(sealed["iterations"]),
+                                       dklen=64)
     except (KeyError, ValueError) as e:
         raise Refused(f"owner key file is malformed: {e}")
-    expected = hmac.new(mac, salt + nonce + cipher, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sealed.get("tag", "")):
+    enc, mac = material[:32], material[32:]
+    if not hmac.compare_digest(hmac.new(mac, salt + nonce + cipher, hashlib.sha256).hexdigest(),
+                               sealed.get("tag", "")):
         raise Refused("wrong owner passphrase (or the key file was altered)")
-    plain = bytes(a ^ b for a, b in zip(cipher, _stream(enc, nonce, len(cipher))))
-    return Signer({k: int(v) for k, v in json.loads(plain).items()})
+    stream, counter = b"", 0
+    while len(stream) < len(cipher):
+        stream += hmac.new(enc, nonce + counter.to_bytes(8, "big"), hashlib.sha256).digest()
+        counter += 1
+    plain = bytes(a ^ b for a, b in zip(cipher, stream))
+    return LegacySigner({k: int(v) for k, v in json.loads(plain).items()})
+
+
+def unseal(sealed, passphrase):
+    """Unlock a key file: a Signer for format 2, a LegacySigner (handover only) for format 1."""
+    fmt = sealed.get("format") if isinstance(sealed, dict) else None
+    if fmt == LEGACY_FORMAT:
+        return _legacy_unseal(sealed, passphrase)
+    if fmt != KEY_FORMAT or sealed.get("alg") != ALG:
+        raise Refused(f"unsupported owner key format {fmt!r}")
+    serialization, _, _ = _crypto()
+    try:
+        private = serialization.load_pem_private_key(sealed["private_pkcs8_pem"].encode("ascii"),
+                                                     passphrase.encode("utf-8"))
+    except (KeyError, TypeError, ValueError):
+        raise Refused("wrong owner passphrase (or the key file was altered)")
+    signer = Signer(private)
+    if signer.fingerprint != sealed.get("fingerprint"):
+        raise Refused("owner key file is inconsistent: its fingerprint does not match its key")
+    return signer
 
 
 # ---------- key location and terminal unlock ----------
@@ -182,7 +198,7 @@ def key_path():
     return key_dir() / "owner.key"
 
 
-def create_key_file(passphrase, bits=DEFAULT_BITS, path=None, iterations=KDF_ITERATIONS):
+def create_key_file(passphrase, bits=None, path=None, iterations=None):
     path = Path(path or key_path())
     if path.exists():
         raise Refused(f"{path} already exists; not overwritten")
@@ -201,7 +217,7 @@ def load_sealed(path=None):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def unlock_interactive(prompt="Owner passphrase: ", path=None) -> Signer:
+def unlock_interactive(prompt="Owner passphrase: ", path=None, allow_legacy=False):
     """Read the passphrase from the controlling terminal only (never from an environment variable,
     argument or pipe), so an unattended agent process cannot answer it."""
     if os.environ.get("HARNESS_AGENT_ID"):
@@ -213,11 +229,16 @@ def unlock_interactive(prompt="Owner passphrase: ", path=None) -> Signer:
         passphrase = getpass.getpass(prompt)
     except (EOFError, KeyboardInterrupt, OSError):
         raise Refused("this is an owner decision: run it yourself in an interactive terminal")
-    return unseal(sealed, passphrase)
+    signer = unseal(sealed, passphrase)
+    if signer.legacy and not allow_legacy:
+        raise Refused("this owner key uses the retired format 1; create a new key with `harness owner init "
+                      "--key-file NEW` and hand each project over with `harness owner rebind` "
+                      "(docs/OWNER_KEY_MIGRATION.md)")
+    return signer
 
 
 def require_signer(signer, what):
-    if not isinstance(signer, Signer):
+    if not isinstance(signer, Signer):  # LegacySigner is deliberately not accepted
         raise Refused(f"only the owner may {what}: an unlocked owner key is required")
     return signer
 
@@ -239,16 +260,19 @@ class OwnerRecord:
                           f"the unlocked key is {signer.fingerprint}. Use `harness owner rebind`.")
         if not current:
             proof = signer.sign({"kind": "bind", "project": project_id, "fingerprint": signer.fingerprint})
-            self.store.set_meta("owner_public", {"n": str(signer.public["n"]), "e": signer.public["e"]})
+            if is_legacy(signer.public):
+                raise Refused("a legacy owner key cannot be bound to a project")
+            self.store.set_meta("owner_public", signer.public)
             self.store.event("owner_bound", "owner", None, fingerprint=signer.fingerprint, proof=proof)
 
     def rebind(self, old, new, project_id):
         """Rotate keys: the outgoing key signs the incoming fingerprint."""
+        require_signer(new, "receive a project (the incoming key must be format 2)")
         current = self.public()
         if current and fingerprint(current) != old.fingerprint:
             raise Refused("the outgoing key is not the bound owner key")
         proof = old.sign({"kind": "rebind", "project": project_id, "to": new.fingerprint})
-        self.store.set_meta("owner_public", {"n": str(new.public["n"]), "e": new.public["e"]})
+        self.store.set_meta("owner_public", new.public)
         self.store.event("owner_rebound", "owner", None, frm=old.fingerprint, to=new.fingerprint, proof=proof)
 
     def verify(self, payload, signature):
@@ -268,5 +292,5 @@ def approval_payload(project_id, row, decision, expires_at, trust_hash):
             "expires_at": expires_at, "trust_hash": trust_hash}
 
 
-__all__ = ["Signer", "OwnerRecord", "generate", "seal", "unseal", "verify", "fingerprint", "create_key_file",
+__all__ = ["Signer", "LegacySigner", "is_legacy", "OwnerRecord", "generate", "seal", "unseal", "verify", "fingerprint", "create_key_file",
            "load_sealed", "unlock_interactive", "require_signer", "approval_payload", "HarnessError"]

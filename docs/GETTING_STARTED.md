@@ -1,7 +1,7 @@
 # Getting started
 
 ## Once per machine: the owner key
-`harness owner init` (in your own terminal) creates an encrypted 3072-bit signing key in your user profile
+`harness owner init` (in your own terminal) creates an encrypted Ed25519 signing key (needs `python -m pip install "cryptography>=42"`) in your user profile
 (`%APPDATA%\master-harness\owner.key` on Windows, `~/.config/master-harness/owner.key` elsewhere) protected
 by a passphrase you choose. Trust and every approval are signed with it. Back the file up; the passphrase is
 never stored. `harness owner show` prints its fingerprint.

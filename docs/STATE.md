@@ -23,3 +23,7 @@ change repository settings, or mark acceptance.
 ## Resume
 Read this, `docs/remediation/handoff.json`, `ROADMAP.md`, `docs/ACCEPTANCE_TESTS.md`, `docs/LIMITATIONS.md`.
 Do not redo verified work: every finding has a passing regression test listed in `FINDINGS_MATRIX.md`.
+
+## 2026-12-29 owner decisions
+- D.01/IM.06 implemented: owner signing on `cryptography` Ed25519 (key format 2; format 1 handover only). 180 tests OK locally.
+- D.02/IM.07: V2.0 is a restricted release (`docs/RELEASE_V2_0_RESTRICTIONS.md`); hardened isolation and non-blocking external waits are V2.1 items in `ROADMAP.md`.

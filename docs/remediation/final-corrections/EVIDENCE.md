@@ -63,6 +63,18 @@ executable and toolchain binaries, file mode changes, older key policies.
 |---|---|---|---|
 | 52596490080 | `b146baa` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, **windows 3.12 ❌** (1 of 169: `test_qa03_f01_long_running_worker…`: 300 waits, expected > 500), macOS queued | test defect: the fixture adapter counted *status calls*, which differ per platform, instead of scheduler waits; fixed to count waits (assertion unchanged); IM.03 module re-run locally |
 | 52598307778 | `f43fc67` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, the IM.03 fix ✅ on Windows, **windows 3.12 ❌** (1 of 169: `test_distinct_resources_still_run_in_parallel`, which had passed on Windows in run 52596490080), macOS queued | timing-flaky test: it asserted wall-clock overlap of two 0.7 s sleeps; a slow runner can start the second process later than that. Replaced by a deterministic rendezvous (each check waits for the other's start marker). Code unchanged |
-| third run (authorized by the second failure on a mandatory platform) | final SHA | see PR #1 description and `HANDOFF.json` | — |
+| 52600138823 | `2288764` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, **windows 3.12 ✅**, `changes` ✅; macOS 3.12 still in progress at the single permitted check (2026-12-29 ~15:00 local); `required` pending | IM.01–IM.05 green on every platform that reported. The owner checks macOS |
+| final (D.01/D.02 checkpoint) | see PR #1 | checked once after the push; status in the PR #1 description | justified by a mandatory release change (new dependency and signing) |
 
 Each additional hosted run is justified by the failure in the row above it; no run was made without one.
+
+## Owner decisions D.01 / D.02 (2026-12-29, 14:55)
+- **Executed, focused:** `test_owner_crypto` (11 new tests) and the authz-dependent modules (`test_verifier_findings`,
+  `test_adversarial_security`, `test_ci_multirepo_cli`, `test_verifier_round2`): 70 tests. One expectation was tied
+  to format 1 (`test_owner_key_file_is_sealed` tampered with the old `ciphertext` field). It was rewritten to
+  tamper with the encrypted PKCS#8 body instead, and a swapped-public-key case was added, so the property is
+  kept and strengthened.
+- **Executed, comprehensive (one run, justified):** every trusted-project test depends on the signing module,
+  and a new runtime dependency is a mandatory release change. Result: `python -m unittest discover -s tests`
+  ran 180 tests in 61.7 s, **OK** (Linux, Python 3.13, cryptography 50.0.1).
+- **Not executed:** no hosted re-run was requested; the final push triggers one, which was checked once.

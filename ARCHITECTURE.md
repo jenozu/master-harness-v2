@@ -35,7 +35,7 @@ plan + manifest --owner trust--> state.db
 6. **Evidence is keyed by content**: command definition, commit (or declared inputs plus lockfiles), platform,
    Python version, passed-through variables. Tier 4 keys on the exact commit and runs every mandatory check.
 7. **Uncertainty widens.** Unknown impact selects everything; a dead worker is only assumed dead with proof.
-8. **JSON configuration, standard library only.** Nothing to install, nothing to audit but this repository.
+8. **JSON configuration, standard library only** — except `cryptography` for owner signing (owner decision D.01).
 9. **One plain dashboard**, server-rendered and read-only. All control stays in the CLI.
 10. **Verified means verified at one commit.** `verifications` rows bind head, all repository checkpoints, the
     trust hash, commands and run ids; acceptance revalidates them against live git and evidence.

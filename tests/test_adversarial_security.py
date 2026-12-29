@@ -152,9 +152,15 @@ class OwnerAuthorization(Case):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         with self.assertRaises(Refused):
             authz.unseal(sealed, "wrong passphrase")
-        tampered = dict(sealed, ciphertext="00" + sealed["ciphertext"][2:])
+        lines = sealed["private_pkcs8_pem"].splitlines()
+        body = lines[3]
+        lines[3] = ("A" if body[0] != "A" else "B") + body[1:]  # flip ciphertext inside the encrypted PKCS#8
+        tampered = dict(sealed, private_pkcs8_pem="\n".join(lines) + "\n")
         with self.assertRaises(Refused):
             authz.unseal(tampered, "long passphrase")
+        with self.assertRaises(Refused):
+            authz.unseal(dict(sealed, public={"alg": "ed25519", "key": "00" * 32}, fingerprint="0" * 32),
+                         "long passphrase")
         self.assertEqual(authz.unseal(sealed, "long passphrase").fingerprint, sealed["fingerprint"])
 
 

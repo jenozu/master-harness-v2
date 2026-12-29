@@ -5,9 +5,10 @@ agent does through the harness, and a test proves it. **Cooperative** means it h
 agent or stops accidents, but a hostile process running as your own OS user can get around it.
 **Not protected** is listed so nobody relies on it.
 
-> **Release scope (QA01-03, owner decision IM.07 pending): cooperative, trusted local workflows only.** No
-> controller/worker isolation is configured; do not run untrusted agents or code with these controls as the
-> boundary. See `docs/remediation/final-corrections/OWNER_DECISIONS.md`.
+> **Release scope (owner decision D.02 / IM.07): V2.0 is a restricted release for trusted, cooperative agents
+> on controlled, low-risk projects.** No controller/worker isolation is configured, so don't run untrusted
+> agents or code with these controls as the boundary. Hardened isolation is the mandatory V2.1 milestone. See
+> `docs/RELEASE_V2_0_RESTRICTIONS.md`.
 
 The single most important fact: agents and the commands they write run **as your OS user**. No user-space
 program can fully protect itself from another program with the same rights. The controls below raise the
@@ -18,16 +19,17 @@ container plus server-side branch protection (see "Recommended deployment").
 
 | Control | Kind | Test |
 |---|---|---|
-| Trust of `project.json`, `commands.json`, `plan.json` is an RSA signature by the owner key over the config hash, every command definition, its resolved executable and the hash of each script it runs | Enforced | `test_adversarial_security.OwnerAuthorization` |
+| Trust of `project.json`, `commands.json`, `plan.json` is an Ed25519 signature (`cryptography` library) by the owner key over the config hash, every command definition, its resolved executable and the hash of each script it runs | Enforced | `test_adversarial_security.OwnerAuthorization` |
 | Approval decisions are signed over approval id, task, operation, scope, target, **exact checkpoint**, restrictions, decision, expiry and trust hash. A row edited to `approved`, an intruder's signature, or the owner's signature for another checkpoint does not authorize | Enforced | `test_forged_or_transplanted_approval_rows_do_not_authorize`, `test_approvals_bind_to_checkpoint_and_expire` |
 | Preauthorizations count only inside the signed configuration; no wildcard checkpoint for recorded approvals | Enforced | `test_preauthorization_only_counts_inside_the_signed_configuration` |
 | Owner-only library calls (`trust`, `decide`, `retry`) need an unlocked `Signer`; a name string or another key is refused | Enforced | `test_agent_cannot_approve_retry_or_trust_even_without_env_marker` |
-| The owner key is stored encrypted (PBKDF2-HMAC-SHA256 600k iterations, HMAC-SHA256 CTR keystream, encrypt-then-MAC), file mode 0600 on POSIX, and unlocked only by a passphrase read from the terminal (`getpass`), never from env, arguments or a pipe | Enforced against a process without the passphrase | `test_owner_key_file_is_sealed`, CLI tests |
+| The owner key is stored as passphrase-encrypted PKCS#8 (`cryptography` `BestAvailableEncryption`, key format 2; format-1 keys can only sign a handover), file mode 0600 on POSIX, and unlocked only by a passphrase read from the terminal (`getpass`), never from env, arguments or a pipe | Enforced against a process without the passphrase | `test_owner_key_file_is_sealed`, CLI tests |
 | `HARNESS_AGENT_ID` refusal | Cooperative (convenience) | — |
 | The project binds the first owner key (trust on first use, recorded in the event chain); rotation needs the outgoing key's signature | Enforced for rotation via the harness; see residual risk | `test_trust_needs_the_owner_key_and_cannot_be_forged` |
 
-The signature primitive is RSA with a full-domain SHA-256 hash, written with the standard library because
-the project allows no third-party dependencies. **It has not been reviewed by a cryptographer.** It protects
+The signature primitive is Ed25519, and key storage is encrypted PKCS#8, both from the maintained `cryptography`
+library (owner decision D.01; `docs/OWNER_KEY_MIGRATION.md`). The retired stdlib RSA-FDH format authorizes
+nothing. The library supplies the primitives; the protocol around them is the harness's own. It protects
 against an agent that cannot read your passphrase. It does not protect against a process that can rewrite
 `state.db` *and* replace the bound public key there; that requires your OS user's write access and is
 detectable (the key fingerprint is shown by `harness owner show`, `doctor`, `trust` and recorded in events).

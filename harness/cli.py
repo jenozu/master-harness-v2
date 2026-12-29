@@ -56,9 +56,8 @@ def cmd_owner(a):
         first = getpass.getpass("New owner passphrase (8+ characters; it is never stored): ")
         if getpass.getpass("Repeat: ") != first:
             raise Refused("the passphrases differ")
-        print("creating a 3072-bit owner key (a few seconds)...")
-        sealed = authz.create_key_file(first)
-        print(f"owner key {sealed['fingerprint']} written to {authz.key_path()} (encrypted). Keep a backup of "
+        sealed = authz.create_key_file(first, path=getattr(a, "key_file", None))
+        print(f"owner key {sealed['fingerprint']} written to {getattr(a, "key_file", None) or authz.key_path()} (Ed25519, format 2, encrypted). Keep a backup of "
               "this file; without it and the passphrase nobody can approve for your projects.")
         return
     if a.action == "show":
@@ -75,7 +74,7 @@ def cmd_owner(a):
         h = Harness(a.project)
         try:
             print("Unlock the CURRENT (outgoing) owner key.")
-            old = authz.unlock_interactive("Outgoing passphrase: ", a.old_key)
+            old = authz.unlock_interactive("Outgoing passphrase: ", a.old_key, allow_legacy=True)
             print("Unlock the NEW owner key.")
             new = owner_key()
             h.owner.rebind(old, new, h.project.id)
@@ -427,7 +426,7 @@ def cmd_restore(a, h):
     if problems:
         raise Refused("backup rejected: " + "; ".join(problems))
     signer = owner_key()
-    kept = restore(h.store, a.file, h.project.id, {"n": str(signer.public["n"]), "e": signer.public["e"]})
+    kept = restore(h.store, a.file, h.project.id, signer.public)
     print(f"restored {a.file}; previous database kept at {kept}. Run `harness reconcile`.")
 
 
@@ -523,7 +522,8 @@ def parser():
     add("validate", cmd_validate, "validate configuration and dependency graph")
     s = add("owner", cmd_owner, "owner key: init (once per machine), show, rebind", False)
     s.add_argument("action", choices=["init", "show", "rebind"])
-    s.add_argument("--old-key", help="rebind: path of the outgoing key file")
+    s.add_argument("--old-key", help="rebind: path of the outgoing key file (format 1 or 2)")
+    s.add_argument("--key-file", help="init: write the new key here instead of the default location")
     add("trust", cmd_trust, "owner: sign commands, policy and plan")
     add("status", cmd_status, "project status")
     add("next", cmd_next, "what is eligible and assigned")

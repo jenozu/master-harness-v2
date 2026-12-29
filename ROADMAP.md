@@ -45,8 +45,17 @@ graph LR
   change verified at Tier 1/2 unless dependency analysis requires more; hosted Tier 4 once at the final SHA
 - [x] G3b Independent reassessment QA.01–QA.03 (verdicts REVISE)
 - [x] G3d Bounded final remediation IM.01–IM.05 (`docs/remediation/final-corrections/`)
-- [ ] G3e Owner decisions IM.06 (cryptography) and IM.07 (controller/worker isolation)
+- [x] G3e Owner decisions D.01/IM.06 (implemented: `cryptography` Ed25519) and D.02/IM.07 (V2.0 restricted
+  release, documented in `docs/RELEASE_V2_0_RESTRICTIONS.md`)
 - [ ] G3f Correction-specific independent verification (coordinator) (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
 - [ ] G4 Real-agent trial (owner-initiated)
-- [ ] G5 Owner acceptance
+- [ ] G5 Owner acceptance (V2.0, restricted release)
+
+## V2.1 (mandatory before unrestricted or unattended operation)
+- [ ] V2.1 Hardened controller/worker isolation, steps V2.1-1..7 in `docs/RELEASE_V2_0_RESTRICTIONS.md`
+- [ ] V2.1 Non-blocking external waits and deterministic CI monitoring (owner requirement, 2026-12-29).
+  Waits on hosted CI, approvals or other external events must not hold an agent session open. The harness
+  records the wait as a resumable state with the exact SHA and run id. It checks status on a bounded,
+  deterministic schedule (fixed check count and interval, no open-ended polling), returns control to the
+  owner, and resumes on the recorded result. Not built in V2.0.
 

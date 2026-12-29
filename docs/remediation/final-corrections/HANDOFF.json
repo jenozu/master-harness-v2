@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "task_id": "MH2-FINAL-CORRECTIONS-2026-12-29",
-  "status": "phase1_complete_owner_decisions_pending",
+  "status": "AWAITING_CI",
   "repository": "jenozu/master-harness-v2",
   "branch": "build/v2",
   "pr": 1,
@@ -36,23 +36,21 @@
     "QA03-F02",
     "QA03-F03",
     "QA03-F04",
-    "QA03-F05"
+    "QA03-F05",
+    "QA01-04"
   ],
   "documentation_corrected": [
     "QA01-05",
     "QA02-N1",
-    "QA01-03 (release scope restriction)"
+    "QA01-03 (D.02: V2.0 restricted release; isolation is mandatory V2.1)"
   ],
-  "owner_decisions_pending": {
-    "IM.06": "QA01-04 custom cryptography",
-    "IM.07": "QA01-03 controller/worker isolation"
-  },
-  "release_scope": "cooperative, trusted local workflows only",
+  "release_scope": "V2.0 restricted: trusted, cooperative agents on controlled, low-risk projects",
   "tests": {
-    "total": 169,
+    "total": 180,
     "new_regressions": 30,
-    "comprehensive_local_runs": 1,
-    "comprehensive_result": "168 pass, 1 stale expectation updated (QA02-F5) and its module re-run: pass"
+    "comprehensive_local_runs": 2,
+    "comprehensive_result": "168 pass, 1 stale expectation updated (QA02-F5) and its module re-run: pass",
+    "d01_comprehensive_result": "180 tests OK (Linux, Python 3.13, cryptography 50.0.1)"
   },
   "incremental_benchmark": {
     "selected": 36,
@@ -60,7 +58,10 @@
     "reused": 25,
     "verification_seconds": 5.96
   },
-  "hosted_ci": {"first": {"run": 52596490080, "sha": "b146baa7415173ce0675cdfc679d01be91986750", "windows": "1 test-fixture failure (fixed)"}, "final": "see PR #1 description"},
+  "hosted_ci": {
+    "52600138823@228876489bd77facc3a68607cbff5a98f766fa08": "ubuntu x2, windows, changes success; macOS in progress at single check",
+    "final": "see PR #1 description (checked once after push)"
+  },
   "not_done": [
     "no merge",
     "main unmodified",
@@ -72,5 +73,17 @@
     "no acceptance granted",
     "no further audit round"
   ],
-  "next": "coordinator arranges correction-specific independent verification using README.md instructions"
+  "next": "coordinator arranges correction-specific independent verification using README.md instructions",
+  "owner_decisions": {
+    "D.01/IM.06": "approved and implemented: cryptography Ed25519, key format 2, docs/OWNER_KEY_MIGRATION.md",
+    "D.02/IM.07": "approved; documented in docs/RELEASE_V2_0_RESTRICTIONS.md; isolation deferred to V2.1"
+  },
+  "remaining_acceptance_requirements": [
+    "hosted CI green on all six checks at the final SHA (owner checks)",
+    "owner migrates real owner keys per docs/OWNER_KEY_MIGRATION.md",
+    "G3f correction-specific independent verification (coordinator)",
+    "G4 real-agent trial",
+    "G5 owner acceptance (V2.0 restricted)",
+    "V2.1 hardened isolation and non-blocking external waits before unrestricted/unattended use"
+  ]
 }

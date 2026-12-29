@@ -295,6 +295,14 @@ def backup_identity(path):
         probe.close()
 
 
+def _owner_fp(record):
+    from .authz import fingerprint, public_from_json
+    try:
+        return fingerprint(public_from_json(record))
+    except Exception:  # malformed identity is a rejection, not a crash
+        return None
+
+
 def restore(store, backup, project_id=None, owner_public=None):
     """Replace the live database with a validated backup (D6). The backup must name this project and be bound
     to the expected owner key: the live database's key or, when the live database has none yet, the key of
@@ -312,8 +320,7 @@ def restore(store, backup, project_id=None, owner_public=None):
             problems.append(f"backup belongs to project {their_project!r}, not {project_id!r}")
         elif expected_owner is None:
             problems.append("cannot tell which owner key the backup must be bound to; restore as the owner")
-        elif {"n": str(their_owner.get("n")), "e": their_owner.get("e")} != \
-                {"n": str(expected_owner.get("n")), "e": expected_owner.get("e")}:
+        elif _owner_fp(their_owner) is None or _owner_fp(their_owner) != _owner_fp(expected_owner):
             problems.append("backup is bound to a different owner key")
     if problems:
         raise HarnessError("backup rejected: " + "; ".join(problems))

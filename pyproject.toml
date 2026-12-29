@@ -7,7 +7,7 @@ name = "master-harness-v2"
 version = "0.1.0"
 description = "Deterministic coordination, execution and verification for AI-assisted development"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["cryptography>=42"]  # sole authorized exception (owner decision D.01)
 
 [project.scripts]
 harness = "harness.cli:main"
