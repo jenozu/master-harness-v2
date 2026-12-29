@@ -1,0 +1,15 @@
+test_agent_verifications_ignore_command_resource_lock (__main__.Repros.test_agent_verifications_ignore_command_resource_lock) ... ok
+test_migration_removes_unverified_and_missing_prerequisites (__main__.Repros.test_migration_removes_unverified_and_missing_prerequisites) ... ok
+test_pause_cancel_running_leaves_process_alive (__main__.Repros.test_pause_cancel_running_leaves_process_alive) ... ok
+test_phase_cycle_through_empty_phase_passes_validation (__main__.Repros.test_phase_cycle_through_empty_phase_passes_validation) ... ok
+test_scheduler_default_budget_exits_with_running_agent (__main__.Repros.test_scheduler_default_budget_exits_with_running_agent) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.121s
+
+OK
+RESOURCE_LOCK {"result": {"outcome": "blocked", "exit_code": 3, "completed": 1, "total": 2, "waiting": [{"task": "B", "state": "BLOCKED", "why": "retry limit (1) reached: run-000001 db: FAILED exit 9, expected [0]"}]}, "runs": [{"task": "B", "status": "FAILED"}, {"task": "A", "status": "PASSED"}], "logs": ["run-000001 db: FAILED exit 9, expected [0]\n--- stdout (last 1 lines; full: /tmp/hv2-6a6kj_7o/app/.harness/runs/run-000001/stdout.log) ---\nRESOURCE_COLLISION", "run-000002 db: PASSED\n--- stdout (last 1 lines; full: /tmp/hv2-6a6kj_7o/app/.harness/runs/run-000002/stdout.log) ---\nRESOURCE_ACQUIRED"]}
+MIGRATION_EDGES {"draft": {"plan": {"phases": [{"id": "0", "name": "Imported", "depends_on": []}], "tasks": [{"id": "T2", "phase": "0", "title": "Next", "type": "SCRIPT", "objective": "Next", "scope": "", "acceptance": [], "depends_on": [], "verify": ["t2-1"], "review": false, "complexity": "standard", "sources": ["tasks.json#2"]}]}, "commands": {"commands": {"t2-1": {"argv": ["{python}", "check.py", "README.md"], "purpose": "imported from master-harness"}}}, "imported_as_done_unverified": [{"id": "T1", "title": "Prior", "v1_status": "done"}], "review_needed": [], "project": "", "goal": "", "review_me": "Draft converted from master-harness. Nothing was run or trusted. Review plan.draft.json and commands.proposed.json, copy what you approve, then run `harness validate` and `harness trust`."}, "result": {"outcome": "complete", "exit_code": 0, "completed": 1, "total": 1, "waiting": []}}
+PAUSE_CANCEL {"result": {"outcome": "paused", "exit_code": 5, "completed": 0, "total": 1, "waiting": [{"task": "A", "state": "RUNNING", "why": "assigned to fake-1 (active)"}]}, "process_status_after_return": "running"}
+PHASE_CYCLE {"validation": [], "states": {"A": "READY"}}
+SCHEDULER_BOUNDARY {"result": {"outcome": "blocked", "exit_code": 3, "completed": 0, "total": 1, "waiting": [{"task": "A", "state": "RUNNING", "why": "assigned to running-1 (active)"}]}, "poll_waits": 499, "worker_status": true, "scheduler_owner": null}

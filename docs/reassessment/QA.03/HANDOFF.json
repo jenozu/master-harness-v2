@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "workstream": "QA.03",
+  "title": "Orchestration & Specification Compliance",
+  "verdict": "REVISE",
+  "functional_completeness": "incomplete",
+  "owner_acceptance_granted": false,
+  "repository": "jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "assessed_sha": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "original_audited_sha": "dc43d5e3ab86180b0f76a286b488c582b448ff4d",
+  "remote_mutations": [],
+  "full_suite_executed": false,
+  "hosted_ci_triggered": false,
+  "real_providers_activated": false,
+  "independent_execution": {
+    "environment": "Linux/Python 3.12.16",
+    "fixtures": 5,
+    "defects_confirmed": 5,
+    "final_seconds": 2.121,
+    "source_snapshot_blob_matches": 75,
+    "files": [
+      "qa03_repro.py",
+      "qa03-results.txt"
+    ],
+    "note": "Fixture OK asserts defect reproduction; product acceptance did not pass. Initial exploratory run repeated once after byte-exact materialization."
+  },
+  "findings": [
+    {
+      "id": "QA03-F01",
+      "severity": "high",
+      "classification": "release-blocking",
+      "summary": "Default 500-cycle scheduler limit stops observation of a running automated worker",
+      "spec": [
+        17,
+        18,
+        19,
+        27,
+        28,
+        32
+      ],
+      "test": "test_scheduler_default_budget_exits_with_running_agent",
+      "affected_source_files": [
+        "harness/scheduler.py",
+        "harness/cli.py"
+      ],
+      "recommended_corrections_and_acceptance_criteria": "separate no-progress retry/cycle protection from waiting on known live processes. Continue observation until completion, pause, explicit wall-time/budget policy, timeout, or infrastructure failure. If an intentional budget is reached, report it explicitly and leave a recoverable watcher/continuation contract. Test a process lasting beyond the old boundary and verify automatic handoff collection and downstream dispatch without a second start.",
+      "evidence_references": [
+        "reproductions/qa03_repro.py#test_scheduler_default_budget_exits_with_running_agent",
+        "reproductions/qa03-results.txt",
+        "FINDINGS.md#QA03-F01"
+      ]
+    },
+    {
+      "id": "QA03-F02",
+      "severity": "high",
+      "classification": "release-blocking",
+      "summary": "AGENT verification ignores manifest command resource locks",
+      "spec": [
+        10,
+        11,
+        12,
+        17,
+        32
+      ],
+      "test": "test_agent_verifications_ignore_command_resource_lock",
+      "affected_source_files": [
+        "harness/core.py",
+        "harness/executor.py",
+        "harness/scheduler.py"
+      ],
+      "recommended_corrections_and_acceptance_criteria": "acquire/release transactional resource reservations at command execution/verification lifetime for every task type and direct check entry point. Contention must defer execution, not consume a task failure attempt. Account for widened/tier-added checks. Verify same-resource serialization and distinct-resource overlap with targeted fixtures. Adding duplicate task resources manually is a configuration workaround, not fulfillment of command-level ownership.",
+      "evidence_references": [
+        "reproductions/qa03_repro.py#test_agent_verifications_ignore_command_resource_lock",
+        "reproductions/qa03-results.txt",
+        "FINDINGS.md#QA03-F02"
+      ]
+    },
+    {
+      "id": "QA03-F03",
+      "severity": "high",
+      "classification": "release-blocking",
+      "summary": "Pause with cancellation returns while automated process remains alive",
+      "spec": [
+        10,
+        19,
+        27,
+        28
+      ],
+      "test": "test_pause_cancel_running_leaves_process_alive",
+      "affected_source_files": [
+        "harness/scheduler.py",
+        "harness/cli.py"
+      ],
+      "recommended_corrections_and_acceptance_criteria": "handle cancel_requested before the paused early exit, stop and reap supported workers, record outcomes, and preserve claims conservatively if termination cannot be proved. Plain pause may intentionally leave work running, but cancellation must differ. Test child and supported descendant termination and subsequent resume. Windows descendant behavior must remain explicit until demonstrated.",
+      "evidence_references": [
+        "reproductions/qa03_repro.py#test_pause_cancel_running_leaves_process_alive",
+        "reproductions/qa03-results.txt",
+        "FINDINGS.md#QA03-F03"
+      ]
+    },
+    {
+      "id": "QA03-F04",
+      "severity": "high",
+      "classification": "release-blocking",
+      "secondary_classification": "mandatory specification deficiency",
+      "summary": "V1 migration silently deletes completed and missing prerequisite edges",
+      "spec": [
+        3,
+        7,
+        14,
+        27,
+        30
+      ],
+      "test": "test_migration_removes_unverified_and_missing_prerequisites",
+      "affected_source_files": [
+        "harness/discover.py",
+        "tests/test_migration_v1.py"
+      ],
+      "recommended_corrections_and_acceptance_criteria": "retain unresolved prerequisite edges with re-verification placeholder tasks or explicit blocking migration decisions. Report every missing reference and do not erase it to make validation pass. Preserve cancellation separately from completion and make any intentional pruning visible and owner-selected. Test done, cancelled, missing, parent/subtask and mixed prerequisite cases; no dependent dispatch until each retained requirement is resolved.",
+      "evidence_references": [
+        "reproductions/qa03_repro.py#test_migration_removes_unverified_and_missing_prerequisites",
+        "reproductions/qa03-results.txt",
+        "FINDINGS.md#QA03-F04"
+      ]
+    },
+    {
+      "id": "QA03-F05",
+      "severity": "medium",
+      "classification": "mandatory specification deficiency",
+      "summary": "Phase cycle through an empty phase passes validation",
+      "spec": [
+        7,
+        15,
+        17,
+        32
+      ],
+      "test": "test_phase_cycle_through_empty_phase_passes_validation",
+      "affected_source_files": [
+        "harness/graph.py"
+      ],
+      "recommended_corrections_and_acceptance_criteria": "validate phase and task DAGs independently; reject phase self-cycles and cycles containing empty phases before task expansion. Define empty-phase readiness and transitive ordering explicitly. Reject duplicate phase identifiers rather than silently replacing definitions if that behavior is addressed in the same focused validation change.\n\nNo unrelated optional enhancement is required to close this report. Arbitrary exception handling, strict context budgets and richer telemetry are not promoted into confirmed release blockers without targeted evidence.",
+      "evidence_references": [
+        "reproductions/qa03_repro.py#test_phase_cycle_through_empty_phase_passes_validation",
+        "reproductions/qa03-results.txt",
+        "FINDINGS.md#QA03-F05"
+      ]
+    }
+  ],
+  "reused_evidence": [
+    "Original comparative audit",
+    "Remediation compliance/findings/checklist matrices",
+    "Independent verification reports at 3edd68b and 4161dc9",
+    "Existing regression definitions and selected final rerun outputs",
+    "Hosted run 52558490236: six successful jobs; Ubuntu 3.12 log reports 139 tests OK, 2 skips"
+  ],
+  "evidence_caveats": [
+    "Hosted job tested synthetic PR merge d36d430\u2026 of requested head into 1bfad70\u2026, not detached requested head",
+    "Selected r1-r10 final rerun shows desired BLOCKED state followed by reporting TypeError; not a clean passing reproduction",
+    "Historical intermittent test failure remains unidentified"
+  ],
+  "deferred_workstreams": {
+    "QA.01": "Security authorization/isolation; no closure or score assigned",
+    "QA.02": "Incremental verification/evidence reuse; review provenance caveats within existing scope"
+  },
+  "rubric": {
+    "applicable_weight": 70,
+    "weighted_points": 49.75,
+    "overall_score": null,
+    "deferred_weight": 30
+  },
+  "owner_decisions": [
+    "O-01 OS boundary",
+    "O-02 branch protection",
+    "O-03 required hosted checks by project",
+    "O-04 authorize and choose real-provider/desktop trials",
+    "O-05 final acceptance"
+  ],
+  "next_action": "Separate implementation assignment for F01\u2013F05 with focused regressions; then targeted reassessment of changed paths. No full suite or hosted trigger without explicit authorization.",
+  "acceptance_scenarios": [
+    "Windows onboarding/dashboard",
+    "Windows cancellation/restart/backup recovery",
+    "Real Claude Code and Codex tasks including duration beyond prior boundary",
+    "Persisted bidirectional provider continuation; simulated usage limit without exhausting quotas"
+  ],
+  "report": "REPORT.md",
+  "status": "workstream complete; stopped without corrections",
+  "assignment_id": "QA.03",
+  "weighted_rubric_scores": {
+    "architecture": 8,
+    "persistence_recovery": 8,
+    "autonomous_orchestration": 6,
+    "concurrency": 6.5,
+    "specification_compliance": 6.5,
+    "usability_portability": 7.5,
+    "applicable_weighted_points": 49.75,
+    "applicable_weight": 70
+  },
+  "release_blocking_findings": [
+    "QA03-F01",
+    "QA03-F02",
+    "QA03-F03",
+    "QA03-F04"
+  ],
+  "mandatory_specification_deficiencies": [
+    "QA03-F04",
+    "QA03-F05"
+  ],
+  "non_blocking_improvements": [],
+  "environmental_limitations": [
+    "Linux Python 3.12.16 only in local verification",
+    "Real providers and desktop Windows/macOS unverified"
+  ],
+  "dependencies_on_other_assignments": {
+    "QA.01": "Security authorization/isolation; no closure or score assigned",
+    "QA.02": "Incremental verification/evidence reuse; review provenance caveats within existing scope"
+  }
+}
