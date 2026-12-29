@@ -269,16 +269,15 @@ class IM03Scheduler(Case):
         from harness.adapters import MockAdapter
         from harness.scheduler import Scheduler
 
-        class Slow(MockAdapter):  # writes its handoff at once but reports "running" for 600 polls
-            polls = 0
+        waits = []
 
+        class Slow(MockAdapter):  # writes its handoff at once but keeps running for 600 scheduler waits
             def status(self, session_id):
-                Slow.polls += 1
-                return "running" if Slow.polls <= 600 else "exited"
+                return "running" if len(waits) < 600 else "exited"
 
         h = self.project([agent("A", ["a.txt"], ["a"]), agent("B", ["b.txt"], ["b"], depends_on=["A"])],
                          {"a": command("a.txt"), "b": command("b.txt")})
-        with mock.patch("harness.scheduler.time.sleep") as wait:
+        with mock.patch("harness.scheduler.time.sleep", side_effect=lambda _: waits.append(1)) as wait:
             result = Scheduler(h, {"slow": Slow("slow")}, log=lambda *_: None).run()
         self.assertGreater(wait.call_count, 500, "waited past the old 500-cycle boundary")
         self.assertEqual(result["outcome"], "complete", result)

@@ -60,7 +60,7 @@
     "reused": 25,
     "verification_seconds": 5.96
   },
-  "hosted_ci": "see PR #1 description (one run at the implementation checkpoint)",
+  "hosted_ci": {"first": {"run": 52596490080, "sha": "b146baa7415173ce0675cdfc679d01be91986750", "windows": "1 test-fixture failure (fixed)"}, "final": "see PR #1 description"},
   "not_done": [
     "no merge",
     "main unmodified",

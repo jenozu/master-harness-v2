@@ -59,4 +59,9 @@ executable and toolchain binaries, file mode changes, older key policies.
 - Independent correction-specific verification: arranged by the coordinator.
 
 ## Hosted CI
-One run at the final implementation SHA; results are recorded in `HANDOFF.json` and the PR #1 description.
+| Run | SHA | Result | Action |
+|---|---|---|---|
+| 52596490080 | `b146baa` | ubuntu 3.12 ✅, ubuntu 3.10 ✅, **windows 3.12 ❌** (1 of 169: `test_qa03_f01_long_running_worker…`: 300 waits, expected > 500), macOS queued | test defect: the fixture adapter counted *status calls*, which differ per platform, instead of scheduler waits; fixed to count waits (assertion unchanged); IM.03 module re-run locally |
+| second run (authorized by the failure on a mandatory platform) | final SHA | see PR #1 description and `HANDOFF.json` | — |
+
+The second hosted run is the only additional comprehensive run; its justification is the Windows failure above.
