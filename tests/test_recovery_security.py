@@ -1,9 +1,10 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from support import Case, agent, command, gitops
+from support import OWNER, INTRUDER, Case, agent, command, gitops
 
 from harness.util import Refused, inside
 
@@ -47,7 +48,17 @@ class Recovery(Case):
         h = self.open()
         self.assertEqual(h.states()["S1"], "COMPLETED", "committed work survives")
         self.assertNotEqual(h.states()["S2"], "COMPLETED")
-        h.reconcile()
+        first = h.reconcile()
+        slow = h.store.one("SELECT * FROM runs WHERE command_id='slow'")
+        if slow["status"] == "RUNNING":
+            # COR-11: the command's own process group outlived the crashed scheduler. It is reported as an
+            # orphan and never marked finished (or passed) while it may still have side effects.
+            self.assertEqual([o["run"] for o in first["orphaned_runs"]], [slow["id"]])
+            deadline = time.monotonic() + 30
+            while h.store.one("SELECT status FROM runs WHERE id=?", slow["id"])["status"] == "RUNNING":
+                self.assertLess(time.monotonic(), deadline, "orphan never ended")
+                time.sleep(0.5)
+                h.reconcile()
         rows = h.store.all("SELECT command_id,status FROM runs ORDER BY id")
         self.assertEqual([(r["command_id"], r["status"]) for r in rows],
                          [("quick", "PASSED"), ("slow", "INTERRUPTED")])
@@ -106,7 +117,7 @@ class Recovery(Case):
         shutil.copytree(self.root, other, ignore=shutil.ignore_patterns("state.db*", "runs"))
         self.root = other
         h = self.open()
-        h.trust("owner")
+        h.trust(OWNER)
         return h
 
 
@@ -184,16 +195,16 @@ class Security(Case):
         self.assertEqual(h.states(), {"A": "AWAITING_APPROVAL", "B": "COMPLETED"})
         pending = h.store.one("SELECT * FROM approvals WHERE status='pending'")
         self.assertTrue(pending["checkpoint"])
-        for who in ("mock-1", ""):
+        for who in ("mock-1", "", "owner", INTRUDER):
             with self.assertRaises(Refused):
                 h.decide(pending["id"], True, who)
         os.environ["HARNESS_AGENT_ID"] = "x"
         try:
             with self.assertRaises(Refused):
-                h.decide(pending["id"], True, "owner")
+                h.decide(pending["id"], True, OWNER)
         finally:
             del os.environ["HARNESS_AGENT_ID"]
-        h.decide(pending["id"], True, "owner")
+        h.decide(pending["id"], True, OWNER)
         self.assertEqual(h.states()["A"], "COMPLETED")
 
     def test_preauthorisation_and_denial(self):
@@ -202,7 +213,7 @@ class Security(Case):
                          config={"approvals": {"preauthorized": [{"operation": "publish", "target": "A"}]}})
         self.schedule(h)
         self.assertEqual(h.states(), {"A": "COMPLETED", "B": "AWAITING_APPROVAL"})
-        h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], False, "owner")
+        h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], False, OWNER)
         self.assertEqual(h.states()["B"], "BLOCKED")
 
     def test_review_must_be_independent(self):

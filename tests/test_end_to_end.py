@@ -2,7 +2,7 @@ import sys
 import threading
 from pathlib import Path
 
-from support import Case, agent, command
+from support import OWNER, Case, agent, command
 
 from harness.adapters import ProcessAdapter
 from harness.scheduler import Scheduler

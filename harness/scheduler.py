@@ -7,7 +7,8 @@ from datetime import datetime
 
 from . import adapters as adapter_mod
 from . import context
-from .util import EXIT_BLOCKED, EXIT_INTERRUPTED, EXIT_OK, HarnessError, Refused, iso, later, now, pid_alive
+from .util import (EXIT_BLOCKED, EXIT_INTERRUPTED, EXIT_OK, HarnessError, Refused, identity_alive, iso, later, now,
+                   process_start)
 
 SELF = ("orchestrator",)
 
@@ -27,9 +28,11 @@ class Scheduler:
         h.sync()
         with h.store.tx():
             owner = h.store.get_meta("scheduler_pid")
-            if owner and owner != os.getpid() and pid_alive(owner):
-                raise Refused(f"another scheduler is already running (pid {owner})")
-            h.store.set_meta("scheduler_pid", os.getpid())
+            if isinstance(owner, int):
+                owner = {"pid": owner}
+            if owner and owner.get("pid") != os.getpid() and identity_alive(owner.get("pid"), owner.get("start")):
+                raise Refused(f"another scheduler is already running (pid {owner['pid']})")
+            h.store.set_meta("scheduler_pid", {"pid": os.getpid(), "start": process_start(os.getpid())})
         h.store.set_meta("cancel_requested", False)
         started = time.monotonic()
         try:

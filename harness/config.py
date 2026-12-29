@@ -14,8 +14,20 @@ TASK_TYPES = ("SCRIPT", "AGENT", "REVIEW", "HYBRID", "HUMAN")
 DEP_KINDS = ("implemented", "verified", "accepted")
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 SHELLS = {"sh", "bash", "zsh", "dash", "fish", "cmd", "powershell", "pwsh", "env", "xargs", "sudo", "cd"}
-INLINE = {"python": {"-c"}, "python3": {"-c"}, "py": {"-c"}, "node": {"-e", "--eval", "-p", "--print"}}
+INLINE = {"python": {"-c"}, "python3": {"-c"}, "py": {"-c"}, "node": {"-e", "--eval", "-p", "--print"},
+          "perl": {"-e", "-E"}, "ruby": {"-e"}, "php": {"-r"}, "deno": {"eval"}, "bun": {"-e", "--eval"},
+          "osascript": {"-e"}}
+# Programs that fetch and run code named on the command line (indirect execution).
+DOWNLOADERS = {"npx", "pnpx", "bunx", "uvx", "pipx", "curl", "wget"}
+# git may only be used read-only by a manifest command: publishing, remote and config changes are refused.
+GIT_READ_ONLY = {"status", "diff", "log", "show", "ls-files", "rev-parse", "grep", "describe", "blame",
+                 "shortlog", "cat-file", "ls-tree", "diff-tree", "merge-base", "name-rev", "rev-list"}
+# Variables that change which code a process loads; never set or passed through by a manifest.
+DANGEROUS_ENV = re.compile(r"(?i)^(PATH|PATHEXT|LD_.*|DYLD_.*|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME|NODE_OPTIONS"
+                           r"|NODE_PATH|PERL5LIB|PERL5OPT|RUBYOPT|RUBYLIB|GIT_.*|SSH_.*|BASH_ENV|ENV|"
+                           r"COMSPEC|PROMPT_COMMAND|HARNESS_.*)$")
 
+DEFAULT_PROTECTED = [".harness/**", ".github/**", "harness.json", "**/.gitattributes"]
 DEFAULT_LIMITS = {"max_agents": 3, "max_commands": 4, "lease_seconds": 3600, "max_attempts": 2,
                   "max_assignments": 200, "context_chars": 12000, "log_bytes": 5_000_000}
 
@@ -24,7 +36,10 @@ COMMAND_DEFAULTS = {
     "network": False, "modifies_files": False, "requires_credentials": False, "resources": [],
     "outputs": [], "inputs": [], "pinned_files": [], "retries": 0, "infra_exit_codes": [],
     "tier": 1, "mandatory": True, "platforms": [], "scope": "task-worktree", "repository": "",
+    # Remediation additions (spec section 9; resource_class adopted from Candidate B's CommandSpec).
+    "resource_class": "local", "verification_method": "exit_code", "pin_scripts": True,
 }
+RESOURCE_CLASSES = ("local", "cpu-heavy", "memory-heavy", "exclusive", "network", "browser", "database")
 
 
 def exe_name(arg: str) -> str:
@@ -44,6 +59,23 @@ def command_problems(cid, c):
         out.append(f"command {cid}: '{argv[0]}' is a shell or wrapper; run the program or a reviewed script")
     if set(argv[1:]) & INLINE.get(re.sub(r"[\d.]+$", "", name) or name, set()):
         out.append(f"command {cid}: inline code is not allowed; put it in a script file")
+    if name in DOWNLOADERS and not c.get("network"):
+        out.append(f"command {cid}: '{argv[0]}' downloads and runs code; it needs network: true and owner "
+                   "authorization")
+    if name == "git":
+        sub = next((a for a in argv[1:] if not a.startswith("-")), "")
+        if sub not in GIT_READ_ONLY or any(a.startswith(("-c", "--exec-path", "--git-dir", "--work-tree"))
+                                           for a in argv[1:]):
+            out.append(f"command {cid}: git may only run read-only subcommands {sorted(GIT_READ_ONLY)}")
+    for field in ("env", "env_passthrough"):
+        names = c.get(field, {} if field == "env" else [])
+        for n in (names if isinstance(names, (list, dict)) else []):
+            if DANGEROUS_ENV.match(str(n)):
+                out.append(f"command {cid}: {field} may not include '{n}' (it changes which code runs)")
+    if c.get("resource_class", "local") not in RESOURCE_CLASSES:
+        out.append(f"command {cid}: resource_class must be one of {RESOURCE_CLASSES}")
+    if c.get("verification_method", "exit_code") != "exit_code":
+        out.append(f"command {cid}: verification_method 'exit_code' is the only supported method")
     unknown = set(c) - set(COMMAND_DEFAULTS) - {"argv"}
     if unknown:
         out.append(f"command {cid}: unknown field(s) {sorted(unknown)}")
@@ -93,6 +125,15 @@ class Project:
         self.shared_resources = cfg.get("shared_resources", {})
         self.preauthorized = cfg.get("approvals", {}).get("preauthorized", [])
         self.adapters = cfg.get("adapters", {})
+        self.contracts = cfg.get("contracts", {})
+        self.security = cfg.get("security", {})
+        # Changes here need owner approval before acceptance, whatever the tests say (SEC-07).
+        self.protected_paths = list(dict.fromkeys(DEFAULT_PROTECTED + list(self.security.get("protected_paths", []))))
+        for i, p in enumerate(self.preauthorized):
+            if not isinstance(p, dict) or not p.get("operation") or not p.get("target"):
+                problems.append(f"approvals.preauthorized[{i}]: needs operation and target")
+        if self.security.get("network_isolation", "best-effort") not in ("required", "best-effort", "off"):
+            problems.append("security.network_isolation must be required, best-effort or off")
         self.phases = {str(p["id"]): {"name": p.get("name", str(p["id"])),
                                       "depends_on": [str(d) for d in p.get("depends_on", [])]}
                        for p in plan.get("phases", []) if "id" in p}
@@ -110,7 +151,9 @@ class Project:
                 if d not in self.components:
                     problems.append(f"component {name}: unknown dependency '{d}'")
         from .graph import validate_graph
+        from .contracts import validate_config
         problems += validate_graph(self)
+        problems += validate_config(self)
         if problems:
             raise ConfigError("invalid project configuration:\n  " + "\n  ".join(problems))
 
@@ -126,7 +169,10 @@ class Project:
              "critical": bool(raw.get("critical")), "tier": raw.get("tier", 1),
              "complexity": raw.get("complexity", "standard"), "sources": raw.get("sources", []),
              "max_attempts": raw.get("max_attempts", self.limits["max_attempts"]),
-             "escalate_when": raw.get("escalate_when", ""), "done_when": raw.get("done_when", "")}
+             "escalate_when": raw.get("escalate_when", ""), "done_when": raw.get("done_when", ""),
+             "release": bool(raw.get("release", False)), "estimate": raw.get("estimate", {}),
+             "continuation_of": str(raw.get("continuation_of", "")),
+             "resource_class": raw.get("resource_class", "local")}
         deps = []
         for d in raw.get("depends_on", []):
             d = {"task": d, "kind": "verified"} if not isinstance(d, dict) else d
@@ -156,6 +202,14 @@ class Project:
             if norm.startswith("/") or ":" in norm or ".." in norm.split("/"):
                 problems.append(f"task {tid}: file scope '{f}' must be repo-relative")
         return t
+
+    def extra_forbidden_paths(self):
+        """Folders a command's PATH must never include: repositories and their worktree roots."""
+        out = []
+        for r in self.repos.values():
+            out += [r["path"], r["path"].parent / f"{r['path'].name}.worktrees"]
+        out.append(self.root.parent / f"{self.root.name}.worktrees")
+        return out
 
     def repo_path(self, name) -> Path:
         return self.repos[name]["path"]

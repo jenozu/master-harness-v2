@@ -50,14 +50,63 @@ MIGRATIONS = [
     CREATE TRIGGER events_no_delete BEFORE DELETE ON events
         BEGIN SELECT RAISE(ABORT,'event history is append-only'); END;
     """,
+    # v2 (remediation MH2-R01): normalized project snapshot (adopted from Candidate B's relational design),
+    # process identities, signed approvals, immutable verification and release-gate records, quarantine.
+    """
+    CREATE TABLE projects(
+        id TEXT PRIMARY KEY, trust_hash TEXT NOT NULL, owner_fingerprint TEXT NOT NULL DEFAULT '',
+        manifest_hash TEXT NOT NULL, updated TEXT NOT NULL);
+    CREATE TABLE repositories(
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL,
+        path TEXT NOT NULL, baseline TEXT NOT NULL, PRIMARY KEY(project_id, name));
+    CREATE TABLE phases(
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL,
+        name TEXT NOT NULL, PRIMARY KEY(project_id, id));
+    CREATE TABLE phase_dependencies(
+        project_id TEXT NOT NULL, phase_id TEXT NOT NULL, depends_on TEXT NOT NULL,
+        PRIMARY KEY(project_id, phase_id, depends_on),
+        FOREIGN KEY(project_id, phase_id) REFERENCES phases(project_id, id) ON DELETE CASCADE,
+        FOREIGN KEY(project_id, depends_on) REFERENCES phases(project_id, id) ON DELETE CASCADE);
+    CREATE TABLE task_dependencies(
+        task_id TEXT NOT NULL REFERENCES tasks(id), depends_on TEXT NOT NULL REFERENCES tasks(id),
+        kind TEXT NOT NULL CHECK(kind IN ('implemented','verified','accepted')),
+        PRIMARY KEY(task_id, depends_on));
+    ALTER TABLE claims ADD COLUMN pid_start TEXT;
+    ALTER TABLE runs ADD COLUMN runner_start TEXT;
+    ALTER TABLE runs ADD COLUMN digest TEXT;
+    ALTER TABLE approvals ADD COLUMN payload TEXT;
+    ALTER TABLE approvals ADD COLUMN signature TEXT;
+    ALTER TABLE approvals ADD COLUMN requested_by TEXT NOT NULL DEFAULT 'orchestrator';
+    CREATE TABLE verifications(
+        id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), head_sha TEXT NOT NULL,
+        checkpoints TEXT NOT NULL, trust_hash TEXT NOT NULL, commands TEXT NOT NULL, run_ids TEXT NOT NULL,
+        verdict TEXT NOT NULL, created TEXT NOT NULL);
+    CREATE TRIGGER verifications_no_update BEFORE UPDATE ON verifications
+        BEGIN SELECT RAISE(ABORT,'verification records are immutable'); END;
+    CREATE TRIGGER verifications_no_delete BEFORE DELETE ON verifications
+        BEGIN SELECT RAISE(ABORT,'verification records are immutable'); END;
+    CREATE TABLE release_checks(
+        id INTEGER PRIMARY KEY, task_id TEXT, repository TEXT NOT NULL, sha TEXT NOT NULL,
+        source TEXT NOT NULL, required TEXT NOT NULL, observed TEXT NOT NULL, verdict TEXT NOT NULL,
+        reasons TEXT NOT NULL, created TEXT NOT NULL);
+    CREATE TRIGGER release_checks_no_update BEFORE UPDATE ON release_checks
+        BEGIN SELECT RAISE(ABORT,'release gate records are immutable'); END;
+    CREATE TRIGGER release_checks_no_delete BEFORE DELETE ON release_checks
+        BEGIN SELECT RAISE(ABORT,'release gate records are immutable'); END;
+    CREATE TABLE quarantine(
+        id INTEGER PRIMARY KEY, task_id TEXT, kind TEXT NOT NULL, detail TEXT NOT NULL,
+        created TEXT NOT NULL, resolved TEXT, resolved_by TEXT);
+    """,
 ]
+SCHEMA_VERSION = len(MIGRATIONS)
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, migrations=None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
+        self.migrations = MIGRATIONS if migrations is None else migrations
         self._migrate()
 
     @property
@@ -101,18 +150,42 @@ class Store:
         r = self.conn.execute(sql, args).fetchone()
         return dict(r) if r else None
 
+    def version(self):
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
     def _migrate(self):
+        """Forward-only, one transaction per run. An existing database is backed up first; any failure
+        (including a failed integrity or foreign-key check afterwards) rolls the schema back untouched."""
         c = self.conn
-        if c.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS):
+        target = len(self.migrations)
+        version = self.version()
+        if version == target:
             return
-        with self.tx():
-            version = c.execute("PRAGMA user_version").fetchone()[0]
-            if version > len(MIGRATIONS):
-                raise HarnessError(f"state database is schema v{version}, newer than this harness")
-            for number in range(version, len(MIGRATIONS)):
-                for statement in _statements(MIGRATIONS[number]):
-                    c.execute(statement)
-                c.execute(f"PRAGMA user_version={number + 1}")
+        if version > target:
+            raise HarnessError(f"state database is schema v{version}, newer than this harness (v{target})")
+        backup = None
+        if version > 0:
+            backup = self.backup(self.path.with_name(f"{self.path.name}.v{version}.{iso().replace(':', '')}.bak"))
+        c.execute("PRAGMA foreign_keys=OFF")  # ALTER-based steps; checked explicitly below
+        try:
+            with self.tx():
+                for number in range(version, target):
+                    for statement in _statements(self.migrations[number]):
+                        c.execute(statement)
+                    c.execute(f"PRAGMA user_version={number + 1}")
+                broken = c.execute("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise HarnessError(f"migration left {len(broken)} foreign-key violation(s)")
+                problems = [r[0] for r in c.execute("PRAGMA integrity_check") if r[0] != "ok"]
+                if problems:
+                    raise HarnessError("migration failed integrity check: " + "; ".join(problems))
+        except (sqlite3.Error, HarnessError) as e:
+            raise HarnessError(f"schema migration v{version} -> v{target} failed and was rolled back"
+                               f"{f'; backup at {backup}' if backup else ''}: {e}") from e
+        finally:
+            c.execute("PRAGMA foreign_keys=ON")
+        if version > 0:
+            self.event("schema_migrated", "orchestrator", None, frm=version, to=target, backup=str(backup))
 
     def event(self, kind, actor="orchestrator", task_id=None, **data):
         with self.tx() as c:
@@ -150,6 +223,9 @@ class Store:
             prev = r["hash"]
         return problems
 
+    def foreign_key_problems(self):
+        return [tuple(r) for r in self.conn.execute("PRAGMA foreign_key_check").fetchall()]
+
     def backup(self, destination):
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -168,3 +244,42 @@ def _statements(script):
         if sqlite3.complete_statement(buf):
             yield buf.strip()
             buf = ""
+
+
+def check_database(path):
+    """Integrity and event-chain problems of a database file (for validating a backup before restoring it)."""
+    path = Path(path)
+    if not path.is_file():
+        return [f"{path} does not exist"]
+    probe = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    probe.row_factory = sqlite3.Row
+    try:
+        problems = [r[0] for r in probe.execute("PRAGMA integrity_check") if r[0] != "ok"]
+        version = probe.execute("PRAGMA user_version").fetchone()[0]
+        if not 1 <= version <= len(MIGRATIONS):
+            problems.append(f"unknown schema version {version}")
+        prev = ""
+        for r in probe.execute("SELECT * FROM events ORDER BY seq"):
+            if r["prev"] != prev or r["hash"] != sha([prev, r["at"], r["actor"], r["kind"], r["task_id"], r["data"]]):
+                problems.append(f"event chain broken at seq {r['seq']}")
+                break
+            prev = r["hash"]
+        return problems
+    except sqlite3.Error as e:
+        return [f"not a readable harness database: {e}"]
+    finally:
+        probe.close()
+
+
+def restore(store, backup):
+    """Replace the live database with a validated backup. The current file is kept beside it first."""
+    problems = check_database(backup)
+    if problems:
+        raise HarnessError("backup rejected: " + "; ".join(problems))
+    keep = store.backup(store.path.with_name(f"{store.path.name}.before-restore.{iso().replace(':', '')}.bak"))
+    source = sqlite3.connect(Path(backup))
+    try:
+        source.backup(store.conn)
+    finally:
+        source.close()
+    return keep

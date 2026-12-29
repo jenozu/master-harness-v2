@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, adapters, ci, context, dashboard, discover, gitops, graph, report
+from . import __version__, adapters, authz, ci, context, dashboard, discover, gitops, graph, hosted_ci, report
 from .core import Harness
 from .executor import aggregate, resolve
 from .scheduler import Scheduler
@@ -36,6 +36,50 @@ def confirm(word):
         raise Refused("this is an owner decision: run it yourself in an interactive terminal")
     if answer.strip() != word:
         raise Refused("not confirmed")
+
+
+def owner_key():
+    """Unlock the owner key at the terminal (the passphrase is never read from arguments, env or a pipe)."""
+    if not sys.stdin.isatty():
+        raise Refused("this is an owner decision: run it yourself in an interactive terminal")
+    return authz.unlock_interactive()
+
+
+def cmd_owner(a):
+    if a.action == "init":
+        if not sys.stdin.isatty():
+            raise Refused("run `harness owner init` yourself in an interactive terminal")
+        import getpass
+        first = getpass.getpass("New owner passphrase (8+ characters; it is never stored): ")
+        if getpass.getpass("Repeat: ") != first:
+            raise Refused("the passphrases differ")
+        print("creating a 3072-bit owner key (a few seconds)...")
+        sealed = authz.create_key_file(first)
+        print(f"owner key {sealed['fingerprint']} written to {authz.key_path()} (encrypted). Keep a backup of "
+              "this file; without it and the passphrase nobody can approve for your projects.")
+        return
+    if a.action == "show":
+        sealed = authz.load_sealed()
+        out = {"key_file": str(authz.key_path()), "fingerprint": sealed["fingerprint"], "created": sealed["created"]}
+        try:
+            h = Harness(a.project)
+            out["project_bound_fingerprint"] = h.owner.fingerprint() or "(not bound yet; `harness trust` binds it)"
+            h.close()
+        except HarnessError:
+            pass
+        return emit(a, out, "\n".join(f"{k}: {v}" for k, v in out.items()))
+    if a.action == "rebind":
+        h = Harness(a.project)
+        try:
+            print("Unlock the CURRENT (outgoing) owner key.")
+            old = authz.unlock_interactive("Outgoing passphrase: ", a.old_key)
+            print("Unlock the NEW owner key.")
+            new = owner_key()
+            h.owner.rebind(old, new, h.project.id)
+            h.trust(new)
+            print(f"project now bound to {new.fingerprint}")
+        finally:
+            h.close()
 
 
 def cmd_init(a):
@@ -97,10 +141,19 @@ def cmd_trust(a, h):
         print(f"  adapter {name}: {cfg.get('type')} {cfg.get('argv', '')}")
     for p in h.project.preauthorized:
         print(f"  preauthorised: {p}")
+    statement = h.trust_statement()
+    for cid in statement["high_risk_commands"]:
+        print(f"  HIGH RISK (network/credentials) command {cid}: runs only with a run-command authorization")
+    for cid, pins in statement["pins"].items():
+        for rel, digest in pins.items():
+            print(f"  pinned script for {cid}: {rel} sha256 {digest[:16]}")
+    for cid, exe in statement["executables"].items():
+        print(f"  {cid} resolves to {exe}")
     print(f"  plan: {len(h.project.tasks)} task(s)")
-    confirm("trust")
-    h.trust(a.approver)
-    print("trusted and loaded")
+    print(f"  bound owner key: {h.owner.fingerprint() or '(none yet; this trust binds your key)'}")
+    signer = owner_key()
+    h.trust(signer)
+    print(f"trusted and loaded (signed by {signer.fingerprint})")
 
 
 def cmd_status(a, h):
@@ -177,8 +230,7 @@ def cmd_task(a, h):
         return emit(a, row)
     if a.action == "retry":
         h._refuse_agent("reset a task's retry limit")
-        from .state import move
-        move(h.store, a.task, "READY", "owner", "owner", note=h.task(a.task)["note"], attempts=0)
+        h.retry(a.task, owner_key())
         return print(f"{a.task} is READY again")
     if not a.agent:
         raise ConfigError("--agent is required")
@@ -275,9 +327,8 @@ def cmd_approvals(a, h):
     if a.action == "show":
         return emit(a, row)
     emit(a, row)
-    confirm(str(a.id))
-    h.decide(a.id, a.action == "approve", a.approver, a.expires_in)
-    print(f"{a.action}d")
+    h.decide(a.id, a.action == "approve", owner_key(), a.expires_in)
+    print(f"{a.action}d (signed)")
 
 
 def cmd_agents(a, h):
@@ -314,7 +365,7 @@ def cmd_export(a, h):
 
 def cmd_import(a, h):
     data = read_json(a.file)
-    confirm("import")
+    owner_key()
     print(f"restored branch references for: {report.restore(h, data)}; all work will be re-verified")
 
 
@@ -323,12 +374,55 @@ def cmd_backup(a, h):
     print(h.store.backup(a.output or h.project.dir / "backups" / f"state-{now():%Y%m%dT%H%M%S}.db"))
 
 
+def cmd_restore(a, h):
+    from .db import check_database, restore
+    problems = check_database(a.file)
+    if problems:
+        raise Refused("backup rejected: " + "; ".join(problems))
+    owner_key()
+    kept = restore(h.store, a.file)
+    print(f"restored {a.file}; previous database kept at {kept}. Run `harness reconcile`.")
+
+
+def cmd_release(a, h):
+    """Read required hosted checks for an exact commit (owner-pushed); read-only, bounded by poll_seconds."""
+    h.require_trust()
+    sha = a.sha or (h.task(a.task)["head_sha"] if a.task else None)
+    if not sha:
+        raise ConfigError("give --sha or --task")
+    result = hosted_ci.gate(h, sha, a.repo, a.task, force=a.force)
+    emit(a, {"sha": sha, **result}, f"{result['verdict']} {sha[:12]}" +
+         "".join(f"\n  {r}" for r in result["reasons"]))
+    if a.task and result["verdict"] == hosted_ci.ELIGIBLE:
+        h.accept(a.task)
+    return EXIT_OK if result["verdict"] == hosted_ci.ELIGIBLE else EXIT_BLOCKED
+
+
+def cmd_quarantine(a, h):
+    if a.action == "list":
+        rows = h.store.all("SELECT * FROM quarantine WHERE resolved IS NULL")
+        return emit(a, rows, "\n".join(f"{r['id']}: {r['task_id']} {r['kind']}: {r['detail']}" for r in rows)
+                    or "nothing quarantined")
+    signer = owner_key()
+    with h.store.tx() as c:
+        c.execute("UPDATE quarantine SET resolved=?,resolved_by=? WHERE id=? AND resolved IS NULL",
+                  (__import__("harness.util", fromlist=["iso"]).iso(), signer.fingerprint, a.id))
+    h.store.event("quarantine_resolved", "owner", None, id=a.id, fingerprint=signer.fingerprint)
+    print(f"quarantine {a.id} marked resolved; nothing was deleted")
+
+
 def cmd_metrics(a, h):
     emit(a, report.metrics(h))
 
 
 def cmd_doctor(a):
+    from .executor import netns_prefix
     checks = [("python >= 3.10", sys.version_info >= (3, 10), platform.python_version()),
+              ("owner key", authz.key_path().is_file(), str(authz.key_path()) if authz.key_path().is_file()
+               else "missing: run `harness owner init`"),
+              ("network isolation for network:false commands", True,
+               "available (Linux network namespace)" if netns_prefix() else
+               "NOT available on this machine: network:false is recorded but not enforced"),
               ("sqlite", True, sqlite3.sqlite_version),
               ("git", bool(shutil.which("git")), shutil.which("git") or "not found")]
     try:
@@ -336,6 +430,8 @@ def cmd_doctor(a):
         problems = h.store.integrity()
         checks.append(("project configuration", True, h.project.id))
         checks.append(("state database", not problems, "; ".join(problems) or "sound"))
+        checks.append(("schema version", True, f"v{h.store.version()}"))
+        checks.append(("journal mode", True, h.store.conn.execute("PRAGMA journal_mode").fetchone()[0]))
         checks.append(("configuration trusted", h.trusted(), "" if h.trusted() else "run `harness trust`"))
         for cid, c in h.project.commands.items():
             exe = resolve(c, h.project.repo_path(next(iter(h.project.repos))))
@@ -376,7 +472,10 @@ def parser():
     s.add_argument("action", choices=["import", "packet"])
     s.add_argument("source", nargs="?")
     add("validate", cmd_validate, "validate configuration and dependency graph")
-    add("trust", cmd_trust, "owner: authorise commands, policy and plan").add_argument("--approver", default="owner")
+    s = add("owner", cmd_owner, "owner key: init (once per machine), show, rebind", False)
+    s.add_argument("action", choices=["init", "show", "rebind"])
+    s.add_argument("--old-key", help="rebind: path of the outgoing key file")
+    add("trust", cmd_trust, "owner: sign commands, policy and plan")
     add("status", cmd_status, "project status")
     add("next", cmd_next, "what is eligible and assigned")
     for name, fn, text in (("start", cmd_start, "run the orchestrator"), ("resume", cmd_resume, "unpause and run")):
@@ -407,7 +506,6 @@ def parser():
     s = add("approvals", cmd_approvals, "owner decisions")
     s.add_argument("action", choices=["list", "show", "approve", "deny"])
     s.add_argument("id", nargs="?", type=int)
-    s.add_argument("--approver", default="owner")
     s.add_argument("--expires-in", type=float, help="seconds")
     s = add("agents", cmd_agents, "adapters and assignments")
     s.add_argument("action", choices=["list", "reset"])
@@ -424,6 +522,16 @@ def parser():
     add("export", cmd_export, "portable summary").add_argument("--output", "-o")
     add("import", cmd_import, "owner: recovery from an export").add_argument("file")
     add("backup", cmd_backup, "copy the state database").add_argument("--output", "-o")
+    add("restore", cmd_restore, "owner: restore a validated database backup").add_argument("file")
+    s = add("release", cmd_release, "read required hosted checks for an exact commit")
+    s.add_argument("action", choices=["check"])
+    s.add_argument("--sha")
+    s.add_argument("--task")
+    s.add_argument("--repo")
+    s.add_argument("--force", action="store_true", help="ignore the poll interval cache")
+    s = add("quarantine", cmd_quarantine, "worktrees or processes held for inspection")
+    s.add_argument("action", choices=["list", "resolve"])
+    s.add_argument("id", nargs="?", type=int)
     add("metrics", cmd_metrics, "locally measured counts")
     add("doctor", cmd_doctor, "check the setup", False)
     return p

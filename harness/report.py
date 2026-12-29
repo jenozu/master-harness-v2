@@ -80,11 +80,36 @@ def metrics(h):
     }
 
 
+def continuation(h):
+    """Per unfinished task: everything a different provider (or person) needs to resume from persisted state
+    alone, without any earlier conversation."""
+    from . import gitops
+    out = []
+    for tid, spec in h.project.tasks.items():
+        row = h.store.one("SELECT * FROM tasks WHERE id=?", tid)
+        if not row or row["state"] in ("COMPLETED", "CANCELLED"):
+            continue
+        last = h.store.one("SELECT body FROM handoffs WHERE task_id=? AND accepted=1 ORDER BY id DESC LIMIT 1", tid)
+        claim = h.live_claim(tid)
+        work = row["worktree"]
+        uncommitted = gitops.dirty_files(work) if work and __import__("os").path.isdir(work) else []
+        out.append({"task_id": tid, "title": spec["title"], "state": row["state"], "generation": row["generation"],
+                    "attempts": row["attempts"], "branch": row["branch"], "worktree": work,
+                    "base_sha": row["base_sha"], "head_sha": row["head_sha"], "uncommitted_files": uncommitted,
+                    "note": row["note"], "live_claim": {k: claim[k] for k in ("agent_id", "status", "adapter",
+                                                                              "generation")} if claim else None,
+                    "last_accepted_handoff": json.loads(last["body"]) if last else None,
+                    "resume": "claim it again; the same branch and worktree (with any uncommitted work) are reused"
+                    if row["state"] == "READY" else "see note"})
+    return out
+
+
 def export(h):
-    return {"export_version": 1, "authoritative": False, "exported_at": iso(), "status": status(h),
-            "metrics": metrics(h),
-            "handoffs": [json.loads(r["body"]) for r in
-                         h.store.all("SELECT body FROM handoffs WHERE accepted=1 ORDER BY id")]}
+    from .executor import redact_obj
+    return redact_obj({"export_version": 1, "authoritative": False, "exported_at": iso(), "status": status(h),
+                       "metrics": metrics(h), "continuation": continuation(h),
+                       "handoffs": [json.loads(r["body"]) for r in
+                                    h.store.all("SELECT body FROM handoffs WHERE accepted=1 ORDER BY id")]})
 
 
 def restore(h, data):

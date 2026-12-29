@@ -8,17 +8,24 @@ import uuid
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import ci, gitops, graph
+from . import authz, ci, contracts, gitops, graph, hosted_ci, verification
 from .config import ID_RE, Project
 from .db import Store
-from .executor import Executor, aggregate, reconcile_runs
+from .executor import Executor, aggregate, pin_hashes, reconcile_runs, redact_obj, resolve, safe_path
 from .state import move
-from .util import (HarnessError, Refused, canonical, globs_overlap, iso, later, now, path_match, pid_alive,
-                   sha, write_json)
+from .util import (HarnessError, Refused, canonical, globs_overlap, identity_alive, iso, later, now, path_match,
+                   pid_alive, process_start, sha, write_json)
 
-HANDOFF_REQUIRED = ("schema_version", "project_id", "task_id", "agent_id", "assignment_generation", "status",
-                    "repository", "branch", "base_sha", "head_sha", "changed_files", "blockers",
-                    "requires_human")
+# Spec section 16 (remediation COR-03): every mandatory field, typed.
+HANDOFF_FIELDS = {
+    "schema_version": int, "project_id": str, "phase_id": str, "task_id": str, "agent_id": str,
+    "session_id": str, "assignment_generation": int, "status": str, "repository": str, "branch": str,
+    "worktree": str, "base_sha": str, "head_sha": str, "changed_files": list, "contracts_changed": list,
+    "tests_executed": list, "evidence_ids": list, "known_limitations": list, "unresolved_defects": list,
+    "dependencies": list, "blockers": list, "recommended_next_tasks": list, "required_human_decisions": list,
+    "requires_human": bool, "recovery_instructions": str,
+}
+HANDOFF_REQUIRED = tuple(HANDOFF_FIELDS)
 
 
 class Harness:
@@ -26,34 +33,80 @@ class Harness:
         self.project = Project(root)
         self.store = Store(self.project.dir / "state.db")
         self.executor = Executor(self.project, self.store)
+        self.owner = authz.OwnerRecord(self.store)
+        self.executor.authorize = lambda op, target: self.authorized(op, target, "")
+        self._load_trust_record()
 
     def close(self):
         self.store.close()
 
     # ---------- trust and plan ----------
 
+    @staticmethod
+    def _refuse_agent(what):
+        """Convenience guard only; the real boundary is the owner signature (see authz)."""
+        if os.environ.get("HARNESS_AGENT_ID"):
+            raise Refused(f"an agent session may not {what}")
+
+    def trust_record(self):
+        return self.store.get_meta("trust_record")
+
+    def _load_trust_record(self):
+        rec = self.trust_record()
+        self.executor.trust = rec["record"] if rec and self.trusted() else {}
+
     def trusted(self):
-        return self.store.get_meta("trust_hash") == self.project.trust_hash()
+        """The current configuration hash was signed by the bound owner key."""
+        rec = self.trust_record()
+        if not rec or rec["record"].get("trust_hash") != self.project.trust_hash():
+            return False
+        if rec["record"].get("project") != self.project.id:
+            return False
+        return self.owner.verify(rec["record"], rec.get("signature", ""))
 
     def require_trust(self):
         self.project.load()
         if not self.trusted():
             raise Refused("project.json, commands.json or plan.json changed since the owner trusted them "
-                          "(or were never trusted). Review them, then run `harness trust`.")
+                          "(or were never trusted, or the trust signature is invalid). Review them, then run "
+                          "`harness trust`.")
+        self._load_trust_record()
 
-    def trust(self, approver):
-        """Owner only: authorise the current configuration, command manifest and plan."""
-        self._refuse_agent("trust the project configuration")
+    def trust_statement(self):
+        """What the owner signs: the configuration hash, every command definition, its resolved executable
+        and the content hash of each script it runs."""
         self.project.load()
-        digest = self.project.trust_hash()
-        self.store.set_meta("trust_hash", digest)
-        self.store.event("trusted", approver, digest=digest)
-        self.sync()
+        control = self.project.repo_path(next(iter(self.project.repos)))
+        forbidden = [str(p) for p in self.project.extra_forbidden_paths()] + [str(self.project.root)]
+        path_env = safe_path(os.environ.get("PATH", ""), forbidden)
+        executables, pins, high_risk = {}, {}, []
+        from .executor import definition_hash
+        for cid, c in self.project.commands.items():
+            repo = self.project.repo_path(c["repository"]) if c["repository"] else control
+            first = c["argv"][0]
+            if "/" not in first and "\\" not in first:
+                exe = resolve(c, repo, path_env)
+                if exe:
+                    executables[cid] = os.path.normcase(os.path.realpath(exe))
+            pins[cid] = pin_hashes(c, repo)
+            if c["network"] or c["requires_credentials"]:
+                high_risk.append(cid)
+        return {"kind": "trust", "project": self.project.id, "trust_hash": self.project.trust_hash(),
+                "commands": {cid: definition_hash(c) for cid, c in self.project.commands.items()},
+                "executables": executables, "pins": pins, "high_risk_commands": high_risk, "at": iso()}
 
-    @staticmethod
-    def _refuse_agent(what):
-        if os.environ.get("HARNESS_AGENT_ID"):
-            raise Refused(f"an agent session may not {what}")
+    def trust(self, signer):
+        """Owner only: sign the current configuration, command manifest and plan."""
+        self._refuse_agent("trust the project configuration")
+        authz.require_signer(signer, "trust the project configuration")
+        statement = self.trust_statement()
+        self.owner.bind(signer, self.project.id)
+        signature = signer.sign(statement)
+        self.store.set_meta("trust_record", {"record": statement, "signature": signature})
+        self.store.set_meta("trust_hash", statement["trust_hash"])
+        self.store.event("trusted", "owner", digest=statement["trust_hash"], fingerprint=signer.fingerprint)
+        self._load_trust_record()
+        self.sync()
 
     def sync(self):
         """Load the trusted plan into state. Changed or removed tasks lose earlier results."""
@@ -76,7 +129,31 @@ class Harness:
                 if tid not in self.project.tasks and row["state"] not in ("CANCELLED", "COMPLETED") \
                         and not self.live_claim(tid):
                     move(self.store, tid, "CANCELLED", note="removed from plan")
+            self._snapshot_model(c)
         self.promote()
+
+    def _snapshot_model(self, c):
+        """Normalized, foreign-keyed copy of the trusted project model (Candidate B design, adopted)."""
+        pid = self.project.id
+        c.execute("INSERT INTO projects(id,trust_hash,owner_fingerprint,manifest_hash,updated) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET trust_hash=excluded.trust_hash,"
+                  "owner_fingerprint=excluded.owner_fingerprint,manifest_hash=excluded.manifest_hash,"
+                  "updated=excluded.updated",
+                  (pid, self.project.trust_hash(), self.owner.fingerprint(), sha(self.project.commands), iso()))
+        c.execute("DELETE FROM repositories WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM phase_dependencies WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM phases WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM task_dependencies")
+        for name, r in self.project.repos.items():
+            c.execute("INSERT INTO repositories VALUES(?,?,?,?)", (pid, name, str(r["path"]), r["baseline"]))
+        for ph, p in self.project.phases.items():
+            c.execute("INSERT INTO phases VALUES(?,?,?)", (pid, ph, p["name"]))
+        for ph, p in self.project.phases.items():
+            for d in p["depends_on"]:
+                c.execute("INSERT INTO phase_dependencies VALUES(?,?,?)", (pid, ph, d))
+        for tid, spec in self.project.tasks.items():
+            for d in spec["depends_on"]:
+                c.execute("INSERT INTO task_dependencies VALUES(?,?,?)", (tid, d["task"], d["kind"]))
 
     def task(self, tid):
         row = self.store.one("SELECT * FROM tasks WHERE id=?", tid)
@@ -190,11 +267,12 @@ class Harness:
                                                 f"{self.project.root.name}.worktrees" / self.project.id / tid)
             claim_id = c.execute(
                 "INSERT INTO claims(task_id,agent_id,session_id,generation,role,status,claimed_at,expires_at,"
-                "heartbeat_at,repository,branch,worktree,base_sha,pid,adapter) "
-                "VALUES(?,?,?,?,?,'active',?,?,?,?,?,?,?,?,?)",
+                "heartbeat_at,repository,branch,worktree,base_sha,pid,adapter,pid_start) "
+                "VALUES(?,?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?)",
                 (tid, agent_id, session_id or uuid.uuid4().hex, generation, role, iso(), later(lease), iso(),
                  spec["repository"], branch, worktree, task["base_sha"],
-                 os.getpid() if role == "orchestrator" else None, adapter)).lastrowid
+                 os.getpid() if role == "orchestrator" else None, adapter,
+                 process_start(os.getpid()) if role == "orchestrator" else None)).lastrowid
             for lock in self._wanted_locks(spec, role):
                 c.execute("INSERT INTO locks VALUES(?,?,?,?)", (claim_id, *lock))
             if role == "reviewer":
@@ -206,6 +284,8 @@ class Harness:
         try:
             self._prepare_worktree(tid, claim_id)
         except HarnessError as e:
+            if isinstance(e, gitops.WorktreeQuarantined):
+                self.quarantine(tid, "worktree", str(e))
             self._end_claim(claim_id, "failed")
             move(self.store, tid, "BLOCKED", note=str(e))
             raise Refused(f"task {tid} blocked: {e}")
@@ -217,7 +297,11 @@ class Harness:
         spec = task["spec"]
         repo = self.project.repo_path(spec["repository"])
         baseline = gitops.rev(repo, self.project.repos[spec["repository"]]["baseline"])
-        path = gitops.ensure_worktree(repo, claim["worktree"], claim["branch"], task["base_sha"] or baseline)
+        expected = task["head_sha"] if claim["role"] == "reviewer" else None
+        path = gitops.ensure_worktree(repo, claim["worktree"], claim["branch"], task["base_sha"] or baseline,
+                                      expected_heads=self._acceptable_heads(task, claim))
+        if expected and gitops.rev(path) != expected:
+            raise HarnessError(f"review worktree is at {gitops.rev(path)[:12]}, not the candidate {expected[:12]}")
         base = task["base_sha"]
         if claim["role"] != "reviewer":
             fresh = gitops.rev(path) if base is None else None
@@ -235,6 +319,19 @@ class Harness:
             c.execute("UPDATE tasks SET branch=?,worktree=?,base_sha=? WHERE id=?",
                       (claim["branch"], claim["worktree"], base, tid))
 
+    def _acceptable_heads(self, task, claim):
+        """Commits an existing worktree may legitimately be at when it is reused (COR-06). Anything else is a
+        foreign or rewritten checkout: it is quarantined, never silently adopted."""
+        heads = {h for h in (task["base_sha"], task["head_sha"]) if h}
+        for r in self.store.all("SELECT body FROM handoffs WHERE task_id=? AND accepted=1", task["id"]):
+            heads.add(json.loads(r["body"]).get("head_sha"))
+        return heads or None
+
+    def quarantine(self, tid, kind, detail):
+        with self.store.tx() as c:
+            c.execute("INSERT INTO quarantine(task_id,kind,detail,created) VALUES(?,?,?,?)", (tid, kind, detail, iso()))
+            self.store.event("quarantined", task_id=tid, kind=kind, detail=detail)
+
     def _claim_for(self, tid, agent_id, generation=None):
         claim = self.live_claim(tid)
         if not claim or claim["agent_id"] != agent_id or (generation and claim["generation"] != generation):
@@ -246,12 +343,15 @@ class Harness:
         with self.store.tx() as c:
             c.execute("UPDATE claims SET status=? WHERE id=?", (status, claim_id))
 
-    def renew(self, tid, agent_id, lease=None, pid=None):
+    def renew(self, tid, agent_id, lease=None, pid=None, generation=None):
         with self.store.tx() as c:
-            claim = self._claim_for(tid, agent_id)
-            c.execute("UPDATE claims SET status='active',heartbeat_at=?,expires_at=?,pid=COALESCE(?,pid) "
-                      "WHERE id=?", (iso(), later(lease or self.project.limits["lease_seconds"]), pid,
-                                     claim["id"]))
+            claim = self._claim_for(tid, agent_id, generation)
+            if claim["status"] == "stale" and claim["pid"] and not identity_alive(claim["pid"], claim["pid_start"]):
+                raise Refused(f"task {tid}: the lease expired and its worker process is gone; recover it")
+            c.execute("UPDATE claims SET status='active',heartbeat_at=?,expires_at=?,pid=COALESCE(?,pid),"
+                      "pid_start=COALESCE(?,pid_start) WHERE id=?",
+                      (iso(), later(lease or self.project.limits["lease_seconds"]), pid,
+                       process_start(pid) if pid else None, claim["id"]))
             if claim["role"] == "agent" and self.task(tid)["state"] == "CLAIMED":
                 move(self.store, tid, "RUNNING", agent_id, "agent")
 
@@ -305,7 +405,7 @@ class Harness:
         claim = self.live_claim(tid)
         if claim:
             expired = claim["status"] == "stale" or claim["expires_at"] < iso()
-            dead = claim["pid"] and not pid_alive(claim["pid"])
+            dead = claim["pid"] and not identity_alive(claim["pid"], claim["pid_start"])
             if not (dead or confirm_stopped):
                 raise Refused(f"task {tid}: the worker ({claim['agent_id']}) may still be running. Stop it, "
                               "then rerun with --confirm-stopped." if expired else
@@ -325,17 +425,19 @@ class Harness:
 
         `tracked`: tasks whose agent process the caller is observing and will classify itself.
         """
-        summary = {"interrupted_runs": reconcile_runs(self.store), "stale_claims": [], "recovered": []}
+        summary = {"interrupted_runs": reconcile_runs(self.store), "stale_claims": [], "recovered": [],
+                   "orphaned_runs": list(reconcile_runs.orphans)}
         for claim in self.store.all("SELECT * FROM claims WHERE status IN ('active','stale')"):
             tid = claim["task_id"]
             if tid in tracked:
                 continue
-            if claim["role"] == "orchestrator" and claim["pid"] and not pid_alive(claim["pid"]):
+            gone = claim["pid"] and not identity_alive(claim["pid"], claim["pid_start"])
+            if claim["role"] == "orchestrator" and gone:
                 self._end_claim(claim["id"], "interrupted")
                 move(self.store, tid, "INTERRUPTED", note="scheduler stopped during execution")
                 move(self.store, tid, "READY", note="will re-run")
                 summary["recovered"].append(tid)
-            elif claim["pid"] and not pid_alive(claim["pid"]) and claim["role"] != "orchestrator":
+            elif gone and claim["role"] != "orchestrator":
                 self.interrupt(tid, "worker process ended without a handoff", True)
                 if self.task(tid)["state"] == "INTERRUPTED":
                     move(self.store, tid, "READY", note="worker exited; worktree preserved")
@@ -359,8 +461,13 @@ class Harness:
         return summary
 
     def _verifier_alive(self, tid):
-        pid = self.store.get_meta(f"verifier:{tid}")
-        return bool(pid) and pid != os.getpid() and pid_alive(pid)
+        v = self.store.get_meta(f"verifier:{tid}")
+        if isinstance(v, int):
+            v = {"pid": v}
+        return bool(v) and v.get("pid") != os.getpid() and identity_alive(v.get("pid"), v.get("start"))
+
+    def orphaned(self, tid):
+        return [o for o in reconcile_runs.orphans if o["task_id"] == tid]
 
     # ---------- handoffs ----------
 
@@ -370,7 +477,8 @@ class Harness:
             raise Refused(f"task {tid} has no live claim")
         head = gitops.rev(claim["worktree"])
         body = {"schema_version": 1, "project_id": self.project.id, "task_id": tid, "phase_id": task["phase"],
-                "agent_id": claim["agent_id"], "assignment_generation": claim["generation"],
+                "agent_id": claim["agent_id"], "session_id": claim["session_id"],
+                "assignment_generation": claim["generation"],
                 "status": "awaiting_verification", "repository": claim["repository"], "branch": claim["branch"],
                 "worktree": claim["worktree"], "base_sha": claim["base_sha"], "head_sha": head,
                 "changed_files": gitops.changed_files(claim["worktree"], claim["base_sha"], head)
@@ -393,18 +501,26 @@ class Harness:
             with self.store.tx() as c:
                 c.execute("INSERT INTO handoffs(task_id,generation,agent_id,accepted,reason,body,created) "
                           "VALUES(?,?,?,0,?,?,?)", (tid, _int(body.get("assignment_generation")), agent, str(e),
-                                                    canonical(body), iso()))
+                                                    canonical(redact_obj(body)), iso()))
                 self.store.event("handoff_rejected", agent or "unknown", tid, reason=str(e))
             raise
         with self.store.tx() as c:
             claim = self._claim_for(tid, agent, body["assignment_generation"])  # re-check under the lock
             c.execute("INSERT INTO handoffs(task_id,generation,agent_id,accepted,reason,body,created) "
-                      "VALUES(?,?,?,1,'',?,?)", (tid, claim["generation"], agent, canonical(body), iso()))
+                      "VALUES(?,?,?,1,'',?,?)", (tid, claim["generation"], agent, canonical(redact_obj(body)),
+                                                   iso()))
             self._end_claim(claim["id"], "completed")
             self.store.event("handoff_accepted", agent, tid, head=body["head_sha"])
             task = self.task(tid)
             if claim["role"] == "reviewer":
                 if body["verdict"] == "approve":
+                    prior = verification.latest(self, tid)
+                    keep = prior if prior and prior["verdict"] == "PASSED" and prior["head_sha"] == task["head_sha"] \
+                        else None
+                    checkpoints = json.loads(keep["checkpoints"]) if keep else {claim["repository"]: task["head_sha"]}
+                    runs = [{"id": i} for i in json.loads(keep["run_ids"])] if keep else []
+                    verification.record(self, tid, task["head_sha"], checkpoints,
+                                        json.loads(keep["commands"]) if keep else [], runs, "PASSED")
                     move(self.store, tid, "VERIFIED", note=f"reviewed by {agent}")
                 else:
                     self._record_failure(tid, "review rejected: " + "; ".join(map(str, body.get("findings", []))))
@@ -429,15 +545,25 @@ class Harness:
         missing = [k for k in HANDOFF_REQUIRED if k not in body]
         if missing:
             raise Refused(f"handoff lacks required field(s): {', '.join(missing)}")
+        wrong = [k for k, t in HANDOFF_FIELDS.items()
+                 if not isinstance(body[k], t) or (t is int and isinstance(body[k], bool))]
+        if wrong:
+            raise Refused(f"handoff field(s) have the wrong type: {', '.join(wrong)}")
         if body["schema_version"] != 1:
             raise Refused("unsupported handoff schema_version")
         if body["project_id"] != self.project.id:
             raise Refused("handoff belongs to a different project")
         tid = body["task_id"]
         task = self.task(tid)
-        claim = self._claim_for(tid, body["agent_id"], _int(body["assignment_generation"]) or -1)
+        claim = self._claim_for(tid, body["agent_id"], body["assignment_generation"] or -1)
         if claim["status"] == "stale":
             raise Refused("this assignment expired; renew the claim before publishing")
+        if body["session_id"] != claim["session_id"]:
+            raise Refused("session_id differs from the assignment (a different or stale session)")
+        if body["phase_id"] != task["phase"]:
+            raise Refused("phase_id differs from the task's phase")
+        if os.path.normcase(os.path.realpath(body["worktree"])) != os.path.normcase(os.path.realpath(claim["worktree"])):
+            raise Refused("worktree differs from the assigned worktree")
         if body["repository"] != claim["repository"] or body["branch"] != claim["branch"]:
             raise Refused("repository or branch differs from the assignment")
         work = claim["worktree"]
@@ -473,16 +599,20 @@ class Harness:
                 raise Refused(f"files outside the assigned scope: {', '.join(outside)}")
             if body["status"] == "awaiting_verification" and not review and not actual:
                 raise Refused("no changes were committed")
+        validator = verification.EvidenceValidator(self)
         for ev in body.get("evidence_ids", []):
-            digits = str(ev).replace("run-", "")
+            digits = str(ev).replace("run-", "").lstrip("0") or "0"
             run = self.store.one("SELECT * FROM runs WHERE id=?", int(digits)) if digits.isdigit() else None
-            if not run or run["task_id"] != tid or head not in json.loads(run["checkpoints"]).values():
-                raise Refused(f"evidence {ev} does not exist for this task at head_sha")
+            if not run or run["task_id"] != tid:
+                raise Refused(f"evidence {ev} does not exist for this task")
+            problems = validator.problems(run, tid, {claim["repository"]: head})
+            if problems:
+                raise Refused(f"evidence {ev} is not valid at head_sha: {'; '.join(problems)}")
         return claim
 
     # ---------- verification and acceptance ----------
 
-    def checkpoints_for(self, tid):
+    def checkpoints_for(self, tid, create=True):
         """Worktrees a task's checks run against (several repositories for cross-repo integration)."""
         task = self.task(tid)
         spec = task["spec"]
@@ -492,6 +622,11 @@ class Harness:
                 continue
             source = self.project.repo_path(repo)
             path = Path(task["worktree"] + f"@{repo}")
+            if not create:
+                if not (path / ".git").exists():
+                    raise HarnessError(f"integration worktree for {repo} is missing")
+                trees[repo] = path
+                continue
             gitops.ensure_worktree(source, path, f"harness/{self.project.id}/{tid}@{repo}",
                                    gitops.rev(source, self.project.repos[repo]["baseline"]))
             for dep, dep_repo, head in self.predecessors(tid):
@@ -531,7 +666,11 @@ class Harness:
         return commands
 
     def verify(self, tid):
-        """Run the task's mandatory checks against its exact candidate and decide the next state."""
+        """Run the task's mandatory checks against its exact candidate and decide the next state.
+
+        The candidate is snapshotted before the checks and compared again afterwards (COR-01): if any
+        repository HEAD moved, a tree became dirty, or the trusted configuration changed while the checks
+        ran, the result is discarded and the task waits for a fresh verification."""
         self.require_trust()
         with self.store.tx():
             task = self.task(tid)
@@ -539,21 +678,49 @@ class Harness:
                 raise Refused(f"task {tid} is not waiting for verification")
             if task["spec"]["review"] and task["checks_passed"]:
                 raise Refused(f"task {tid} is waiting for an independent review")
+            if self.orphaned(tid):
+                raise Refused(f"task {tid}: an earlier check process is still running (orphaned); "
+                              "stop it before verifying again")
             move(self.store, tid, "VERIFYING")
-            self.store.set_meta(f"verifier:{tid}", os.getpid())
+            self.store.set_meta(f"verifier:{tid}", {"pid": os.getpid(), "start": process_start(os.getpid())})
         spec = task["spec"]
+        trust_before = self.project.trust_hash()
         try:
             trees = self.checkpoints_for(tid)
-            head = gitops.rev(trees[spec["repository"]])
-            if head != task["head_sha"]:
-                raise HarnessError(f"worktree moved to {head[:12]} after the handoff")
+            before, dirty = verification.snapshot(trees)
+            if before[spec["repository"]] != task["head_sha"]:
+                raise HarnessError(f"worktree moved to {before[spec['repository']][:12]} after the handoff")
+            if dirty:
+                raise HarnessError(f"candidate has uncommitted changes: {dirty}")
+            problems, contract_state = contracts.check(self.project, trees)
+            if problems:
+                raise HarnessError("contract incompatibility: " + "; ".join(problems))
             commands = self.required_checks(tid, spec, trees)
             results = self.run_checks(commands, trees, tid, exact=spec["tier"] >= 4)
+            after, dirty_after = verification.snapshot(trees)
         except HarnessError as e:
             move(self.store, tid, "BLOCKED", note=str(e))
             return "BLOCKED"
+        moved = [r for r in before if after.get(r) != before[r]]
+        stale = [r for r in results if r.get("id") and any(
+            json.loads(r["checkpoints"]).get(repo) != sha_ for repo, sha_ in before.items()
+            if repo in json.loads(r["checkpoints"]))]
+        if moved or dirty_after or stale or self.project.trust_hash() != trust_before:
+            why = (f"moved: {moved}" if moved else "") + (f" dirty: {dirty_after}" if dirty_after else "") + \
+                  (" evidence for another checkpoint" if stale else "") + \
+                  (" configuration changed" if self.project.trust_hash() != trust_before else "")
+            self.store.event("verification_discarded", task_id=tid, reason=why.strip())
+            move(self.store, tid, "AWAITING_VERIFICATION", note=f"candidate changed during verification "
+                 f"({why.strip()}); result discarded, will re-verify")
+            if moved or dirty_after:
+                move(self.store, tid, "BLOCKED", note=f"candidate changed during verification ({why.strip()}); "
+                     "a person must decide which commit is the candidate")
+            return "STALE"
         verdict = aggregate(results) if commands else "EMPTY"
-        if verdict == "PASSED" or (verdict == "EMPTY" and (spec["review"] or spec["type"] == "REVIEW")):
+        passed = verdict == "PASSED" or (verdict == "EMPTY" and (spec["review"] or spec["type"] == "REVIEW"))
+        verification.record(self, tid, task["head_sha"], before, commands, results,
+                            "PASSED" if passed else verdict)
+        if passed:
             if spec["review"]:
                 move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=1,
                      note="checks passed; independent review required")
@@ -596,17 +763,50 @@ class Harness:
         return self.verify(tid)
 
     def accept(self, tid):
-        """VERIFIED -> ACCEPTED -> COMPLETED, unless a gate still needs the owner."""
+        """VERIFIED -> ACCEPTED -> COMPLETED, only after the exact checkpoint is revalidated and every gate
+        (protected-path change, configured approvals, hosted CI for release checkpoints) is satisfied."""
+        task = self.task(tid)
+        if task["state"] != "VERIFIED":
+            return
+        spec = task["spec"]
+        head = task["head_sha"] or ""
+        if spec["type"] not in ("HUMAN",) and head:
+            problems = verification.revalidate(self, tid)
+            if problems:
+                with self.store.tx():
+                    move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=0,
+                         note="re-verification needed: " + "; ".join(problems)[:3000])
+                self.store.event("acceptance_revalidation_failed", task_id=tid, problems=problems[:20])
+                return
+        gates = list(spec["approvals"])
+        if head and task["base_sha"] and spec["type"] != "SCRIPT":
+            touched = verification.protected_changes(
+                self, gitops.changed_files(task["worktree"], task["base_sha"], head))
+            if touched:
+                gates.append("protected-change")
+                self.store.event("protected_change", task_id=tid, files=touched)
+        if hosted_ci.needs_gate(self, spec) and head:
+            result = hosted_ci.gate(self, head, spec["repository"], tid)
+            if result["verdict"] != hosted_ci.ELIGIBLE:
+                note = ("waiting for required hosted checks on " + head[:12] + ": " +
+                        "; ".join(result["reasons"])[:1500] + ". The owner pushes the branch "
+                        f"{task['branch']} at {head[:12]}; nothing is pushed by the harness.")
+                if task["note"] != note:
+                    with self.store.tx() as c:
+                        c.execute("UPDATE tasks SET note=?,updated=? WHERE id=?", (note, iso(), tid))
+                return
         with self.store.tx():
             task = self.task(tid)
             if task["state"] != "VERIFIED":
                 return
-            pending = [op for op in task["spec"]["approvals"]
-                       if not self.authorized(op, tid, task["head_sha"] or "")]
+            pending = [op for op in gates if not self.authorized(op, tid, head)]
             for op in pending:
-                self.request_approval(tid, op, f"task {tid}: {task['spec']['title']}")
+                reason = f"task {tid}: {spec['title']}"
+                if op == "protected-change":
+                    reason = f"task {tid} changes protected verification files; review them before acceptance"
+                self.request_approval(tid, op, reason)
             asked = self.store.all("SELECT operation,status FROM approvals WHERE task_id=? AND checkpoint=?",
-                                   tid, task["head_sha"] or "")
+                                   tid, head)
             if any(a["status"] == "denied" for a in asked):
                 move(self.store, tid, "BLOCKED", note="an approval for this checkpoint was denied")
                 return
@@ -620,16 +820,34 @@ class Harness:
     # ---------- approvals ----------
 
     def authorized(self, operation, target, checkpoint=""):
-        for p in self.project.preauthorized:
-            if p.get("operation") == operation and fnmatchcase(target, p.get("target", "")) \
-                    and (not p.get("expires_at") or p["expires_at"] > iso()):
+        """True only for a preauthorization inside the owner-signed configuration, or an approval row whose
+        owner signature covers exactly this operation, target and checkpoint and has not expired."""
+        if self.trusted():
+            for p in self.project.preauthorized:
+                if p.get("operation") == operation and fnmatchcase(target, p.get("target", "")) \
+                        and (not p.get("checkpoint") or p["checkpoint"] == checkpoint) \
+                        and (not p.get("expires_at") or p["expires_at"] > iso()):
+                    return True
+        for row in self.store.all("SELECT * FROM approvals WHERE status='approved' AND operation=? AND target=? "
+                                  "AND checkpoint=?", operation, target, checkpoint):
+            if row["expires_at"] and row["expires_at"] <= iso():
+                continue
+            if self._approval_valid(row):
                 return True
-        return bool(self.store.one(
-            "SELECT 1 x FROM approvals WHERE status='approved' AND operation=? AND target=? "
-            "AND (checkpoint='' OR checkpoint=?) AND (expires_at IS NULL OR expires_at>?)",
-            operation, target, checkpoint, iso()))
+        return False
 
-    def request_approval(self, tid, operation, reason, scope="task", restrictions=""):
+    def _approval_valid(self, row):
+        try:
+            payload = json.loads(row["payload"] or "null")
+        except ValueError:
+            return False
+        if not isinstance(payload, dict):
+            return False
+        expected = authz.approval_payload(self.project.id, row, row["status"], row["expires_at"],
+                                          payload.get("trust_hash"))
+        return payload == expected and self.owner.verify(payload, row["signature"] or "")
+
+    def request_approval(self, tid, operation, reason, scope="task", restrictions="", requested_by="orchestrator"):
         with self.store.tx() as c:
             task = self.task(tid)
             checkpoint = task["head_sha"] or ""
@@ -638,36 +856,67 @@ class Harness:
             if existing:
                 return existing["id"]
             aid = c.execute("INSERT INTO approvals(task_id,operation,scope,target,checkpoint,reason,restrictions,"
-                            "status,requested) VALUES(?,?,?,?,?,?,?,'pending',?)",
-                            (tid, operation, scope, tid, checkpoint, reason[:2000], restrictions, iso())).lastrowid
+                            "status,requested,requested_by) VALUES(?,?,?,?,?,?,?,'pending',?,?)",
+                            (tid, operation, scope, tid, checkpoint, reason[:2000], restrictions, iso(),
+                             requested_by)).lastrowid
             self.store.event("approval_requested", task_id=tid, approval=aid, operation=operation)
             return aid
 
-    def decide(self, approval_id, approve, approver, expires_in=None):
-        """Owner only. Agents cannot authorise restricted operations."""
+    def decide(self, approval_id, approve, signer, expires_in=None):
+        """Owner only: the decision is signed with the owner key over its exact scope and checkpoint."""
         self._refuse_agent("decide approvals")
-        if not approver or self.store.one("SELECT 1 x FROM claims WHERE agent_id=?", approver):
-            raise Refused("an agent identity cannot approve")
+        authz.require_signer(signer, "decide approvals")
+        if self.owner.fingerprint() and signer.fingerprint != self.owner.fingerprint():
+            raise Refused("the unlocked key is not this project's owner key")
         with self.store.tx() as c:
             a = self.store.one("SELECT * FROM approvals WHERE id=?", approval_id)
             if not a or a["status"] != "pending":
                 raise Refused(f"approval {approval_id} is not pending")
-            c.execute("UPDATE approvals SET status=?,approver=?,decided=?,expires_at=? WHERE id=?",
-                      ("approved" if approve else "denied", approver, iso(),
-                       later(expires_in) if expires_in else None, approval_id))
-            self.store.event("approval_decided", approver, a["task_id"], approval=approval_id, approve=approve)
-            task = self.task(a["task_id"])
-            if task["state"] != "AWAITING_APPROVAL":
+            status = "approved" if approve else "denied"
+            expires = later(expires_in) if expires_in else None
+            payload = authz.approval_payload(self.project.id, a, status, expires, self.project.trust_hash())
+            c.execute("UPDATE approvals SET status=?,approver=?,decided=?,expires_at=?,payload=?,signature=? "
+                      "WHERE id=?", (status, signer.fingerprint, iso(), expires, canonical(payload),
+                                     signer.sign(payload), approval_id))
+            self.store.event("approval_decided", "owner", a["task_id"], approval=approval_id, approve=approve,
+                             fingerprint=signer.fingerprint)
+            task = self.task(a["task_id"]) if a["task_id"] else None
+            if not task or task["state"] != "AWAITING_APPROVAL":
                 return
             if not approve:
-                move(self.store, a["task_id"], "BLOCKED", note=f"{a['operation']} denied by {approver}")
+                move(self.store, a["task_id"], "BLOCKED", note=f"{a['operation']} denied by the owner")
                 return
             left = self.store.one("SELECT COUNT(*) n FROM approvals WHERE task_id=? AND status='pending'",
                                   a["task_id"])["n"]
-            if not left:
-                move(self.store, a["task_id"], "ACCEPTED", approver, "owner")
-                move(self.store, a["task_id"], "COMPLETED")
+        if not left:
+            self._finish_approved(a["task_id"])
         self.promote()
+
+    def _finish_approved(self, tid):
+        """All decisions are in. Agent work is revalidated at its exact checkpoint before acceptance."""
+        task = self.task(tid)
+        if task["spec"]["type"] == "HUMAN" or not task["head_sha"]:
+            with self.store.tx():
+                move(self.store, tid, "ACCEPTED", "owner", "owner")
+                move(self.store, tid, "COMPLETED")
+            return
+        problems = verification.revalidate(self, tid)
+        with self.store.tx():
+            if problems:
+                move(self.store, tid, "AWAITING_VERIFICATION", checks_passed=0,
+                     note="re-verification needed after approval: " + "; ".join(problems)[:3000])
+                return
+            move(self.store, tid, "ACCEPTED", "owner", "owner")
+            move(self.store, tid, "COMPLETED")
+
+    def retry(self, tid, signer):
+        """Owner only: reset a blocked or failed task's retry budget."""
+        self._refuse_agent("reset a task's retry limit")
+        authz.require_signer(signer, "reset a task's retry limit")
+        self.store.event("owner_retry", "owner", tid, fingerprint=signer.fingerprint,
+                         proof=signer.sign({"kind": "retry", "project": self.project.id, "task": tid,
+                                            "at": iso()}))
+        move(self.store, tid, "READY", "owner", "owner", note=self.task(tid)["note"], attempts=0)
 
     def open_human_tasks(self):
         for tid, state in self.states().items():

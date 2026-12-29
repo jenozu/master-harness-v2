@@ -68,7 +68,8 @@ def build(harness, tid):
         used += len(section)
     path = project.dir / "packets" / f"{tid}-g{claim['generation']}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n\n".join(required) + "\n", encoding="utf-8", newline="\n")
+    from .executor import known_secrets, redact
+    path.write_text(redact("\n\n".join(required) + "\n", known_secrets()), encoding="utf-8", newline="\n")
     return path
 
 

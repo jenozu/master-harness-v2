@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from support import Case, agent, command, gitops
+from support import OWNER, Case, agent, command, gitops
 
 from harness.executor import aggregate
 from harness.util import Refused
@@ -48,7 +48,7 @@ class Execution(Case):
         os.environ["HARNESS_AGENT_ID"] = "bot"
         try:
             with self.assertRaisesRegex(Refused, "agent session"):
-                h.trust("owner")
+                h.trust(OWNER)
         finally:
             del os.environ["HARNESS_AGENT_ID"]
 

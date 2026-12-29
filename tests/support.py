@@ -9,12 +9,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import gitops  # noqa: E402
+from harness import authz, gitops  # noqa: E402
 from harness.adapters import ManualAdapter, MockAdapter  # noqa: E402
 from harness.core import Harness  # noqa: E402
 from harness.scheduler import Scheduler  # noqa: E402
 
 os.environ.pop("HARNESS_AGENT_ID", None)
+
+# A test owner key (small for speed). Production keys are 3072-bit and passphrase-sealed on disk.
+OWNER = authz.Signer(authz.generate(1024))
+INTRUDER = authz.Signer(authz.generate(1024))  # a key that is not the project's owner
 
 # check.py FILE...: fails if a file is missing or contains BUG
 CHECK = """import pathlib, sys
@@ -64,7 +68,7 @@ class Case(unittest.TestCase):
         self.write_config(tasks, commands, phases, config)
         h = self.open()
         if trust:
-            h.trust("owner")
+            h.trust(OWNER)
         return h
 
     def write_config(self, tasks, commands, phases=({"id": "1"},), config=None):

@@ -1,17 +1,34 @@
-"""Layer D: run approved commands without a shell and record immutable evidence."""
+"""Layer D: run approved commands without a shell and record immutable evidence.
+
+Remediation (SEC-03, SEC-05, SEC-07, COR-07, COR-11):
+- the resolved executable must equal the one the owner trusted; PATH is stripped of relative and
+  project-controlled folders;
+- script files a command runs are pinned by content hash at trust time;
+- git inside a command cannot use credential helpers, ssh or askpass, and every push URL is rewritten
+  to an unusable scheme, so a command cannot publish;
+- network: false is enforced with a Linux network namespace when the kernel allows it, and the run
+  record says whether it was enforced (policy "required" fails closed when it cannot be);
+- high-risk commands (network or credentials) need an owner authorization for that command id;
+- each finished run carries a digest that is also written to the hash-chained event log;
+- the child process group is recorded before waiting, and restart recovery never marks a run whose
+  group is still alive as finished.
+"""
 import json
 import os
 import platform
 import re
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 from . import gitops
-from .util import Refused, canonical, file_sha, inside, iso, path_match, pid_alive, sha
+from .util import (Refused, canonical, file_sha, identity_alive, inside, iso, path_match, pid_alive,
+                   process_start, sha)
 
 BASE_ENV = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR",
             "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "LANG", "LC_ALL",
@@ -21,9 +38,22 @@ LOCKFILES = ("requirements*.txt", "poetry.lock", "uv.lock", "Pipfile.lock", "pac
 SECRET_PATTERNS = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}"
     r"|xox[abprs]-[A-Za-z0-9-]{10,}|(?i:bearer )[A-Za-z0-9._~+/-]{16,}=*"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"
     r"|(?i:(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)[^\s'\"]{6,})")
+SECRET_NAME = re.compile(r"(?i)(token|secret|passw|api[_-]?key|private[_-]?key|credential|auth)")
 PASSED, FAILED, TIMEOUT, CANCELLED, INTERRUPTED, INFRA = (
     "PASSED", "FAILED", "TIMEOUT", "CANCELLED", "INTERRUPTED", "INFRA_ERROR")
+SCRIPT_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".ps1", ".rb", ".pl", ".php", ".bat", ".cmd")
+INTERPRETERS = {"{python}", "python", "python3", "py", "node", "deno", "bun", "ruby", "perl", "php"}
+PUSH_DISABLED = "harness-push-disabled://blocked/"
+PUSH_PREFIXES = ["https://", "http://", "ssh://", "git://", "git@", "file://", "/", ".", "~"] + \
+    [f"{d}:" for d in string.ascii_uppercase] + [f"{d}:" for d in string.ascii_lowercase] + ["\\\\"]
+
+
+def known_secrets(extra=()):
+    """Values in this process's environment that look like credentials, for redaction."""
+    found = [v for k, v in os.environ.items() if SECRET_NAME.search(k) and len(v) >= 8]
+    return sorted(set(found) | {s for s in extra if s and len(s) >= 4}, key=len, reverse=True)
 
 
 def redact(text, secrets):
@@ -32,7 +62,46 @@ def redact(text, secrets):
     return SECRET_PATTERNS.sub("[REDACTED]", text)
 
 
-def environment(command, extra):
+def redact_obj(obj, secrets=None):
+    """Redact every string in a JSON-like structure (handoffs, exports, reports)."""
+    secrets = known_secrets() if secrets is None else secrets
+    if isinstance(obj, str):
+        return redact(obj, secrets)
+    if isinstance(obj, list):
+        return [redact_obj(x, secrets) for x in obj]
+    if isinstance(obj, dict):
+        return {k: redact_obj(v, secrets) for k, v in obj.items()}
+    return obj
+
+
+def git_isolation():
+    """Environment that stops git (run by a command or an agent) from authenticating or pushing."""
+    pairs = [("credential.helper", ""), ("core.askPass", ""), ("core.sshCommand", "harness-ssh-disabled")]
+    pairs += [(f"url.{PUSH_DISABLED}.pushInsteadOf", p) for p in PUSH_PREFIXES]
+    env = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "harness-askpass-disabled",
+           "SSH_ASKPASS": "harness-askpass-disabled", "GIT_SSH": "harness-ssh-disabled",
+           "GIT_SSH_COMMAND": "harness-ssh-disabled", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_COUNT": str(len(pairs))}
+    for i, (k, v) in enumerate(pairs):
+        env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = k, v
+    return env
+
+
+def safe_path(value, forbidden=()):
+    """PATH without empty, relative or project-controlled entries (a planted `pytest` cannot win)."""
+    keep = []
+    bad = [os.path.realpath(f) for f in forbidden]
+    for entry in (value or "").split(os.pathsep):
+        if not entry or not os.path.isabs(entry):
+            continue
+        real = os.path.realpath(entry)
+        if any(real == b or real.startswith(b + os.sep) for b in bad):
+            continue
+        keep.append(entry)
+    return os.pathsep.join(keep)
+
+
+def environment(command, extra, forbidden_paths=(), scratch=None, isolate_home=False):
     env = {k: v for k, v in os.environ.items() if k.upper() in BASE_ENV}
     secrets = []
     for name in command["env_passthrough"]:
@@ -40,14 +109,21 @@ def environment(command, extra):
             env[name] = os.environ[name]
             if len(os.environ[name]) >= 4:
                 secrets.append(os.environ[name])
+    for key in list(env):
+        if key.upper() == "PATH":
+            env[key] = safe_path(env[key], forbidden_paths)
+    if isolate_home and scratch and not command["requires_credentials"]:
+        for key in ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+            env[key] = str(scratch)
+    env.update(git_isolation())
     env.update({k: str(v) for k, v in command["env"].items()})
     env.update(extra or {})
     env.setdefault("CI", "1")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    return env, secrets
+    return env, known_secrets(secrets)
 
 
-def resolve(command, cwd):
+def resolve(command, cwd, path_env=None):
     """argv[0] -> absolute executable, or None when it is not installed."""
     first = command["argv"][0]
     if first in ("{python}", "python", "python3"):
@@ -55,11 +131,70 @@ def resolve(command, cwd):
     if "/" in first or "\\" in first:
         p = inside(cwd, first)
         return str(p) if p.is_file() else None
-    return shutil.which(first)
+    return shutil.which(first, path=path_env if path_env is not None else safe_path(os.environ.get("PATH", "")))
+
+
+def script_files(command):
+    """Repo-relative script paths a command executes, pinned automatically unless pin_scripts is false."""
+    if command.get("pin_scripts") is False:
+        return list(command["pinned_files"])
+    argv = command["argv"]
+    found = list(command["pinned_files"])
+    first = argv[0]
+    if ("/" in first or "\\" in first) and not os.path.isabs(first):
+        found.append(first)
+    elif first.lower().rsplit("/", 1)[-1] in INTERPRETERS or first == "{python}":
+        for arg in argv[1:]:
+            if arg.startswith("-"):
+                if arg in ("-m", "-c", "-e"):
+                    break
+                continue
+            if arg.lower().endswith(SCRIPT_EXT) and not os.path.isabs(arg) and ".." not in arg.replace("\\", "/").split("/"):
+                found.append(arg)
+            break
+    return sorted(set(f.replace("\\", "/") for f in found))
+
+
+def _normalized_sha(path):
+    return sha(Path(path).read_bytes().replace(b"\r\n", b"\n"))
+
+
+def pin_hashes(command, control_root):
+    out = {}
+    for rel in script_files(command):
+        try:
+            p = inside(control_root, rel)
+        except Refused:
+            continue
+        if p.is_file():
+            out[rel] = _normalized_sha(p)
+    return out
 
 
 def definition_hash(command):
     return sha(command)
+
+
+_NETNS = None
+
+
+def netns_prefix():
+    """argv prefix that runs a program without network access, or None when unavailable here."""
+    global _NETNS
+    if _NETNS is None:
+        _NETNS = []
+        exe = shutil.which("unshare") if platform.system() == "Linux" else None
+        if exe:
+            for flags in (["--net", "--map-current-user"], ["-rn"]):
+                try:
+                    r = subprocess.run([exe, *flags, "--", sys.executable, "-c", "pass"], capture_output=True,
+                                       timeout=10)
+                except (OSError, subprocess.SubprocessError):
+                    continue
+                if r.returncode == 0:
+                    _NETNS = [exe, *flags, "--"]
+                    break
+    return _NETNS or None
 
 
 def evidence_key(project, command_id, checkpoints, worktrees, exact):
@@ -87,18 +222,39 @@ def evidence_key(project, command_id, checkpoints, worktrees, exact):
                 "env": passthrough})
 
 
+def run_digest(row):
+    record = row["record"] if isinstance(row["record"], str) else canonical(row["record"])
+    return sha([row["id"], row["task_id"], row["command_id"], row["key"], row["status"], row["checkpoints"],
+                row["dirty"], row["exit_code"], record])
+
+
 def _kill_tree(proc):
     if os.name == "nt":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
     else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     try:
         proc.kill()
     except OSError:
         pass
+
+
+def group_alive(pgid, start=None):
+    """Does the process group a run started still have members?"""
+    if not pgid:
+        return False
+    if os.name == "nt":
+        return identity_alive(pgid, start)
+    try:
+        os.killpg(int(pgid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _pump(stream, path, secrets, limit):
@@ -115,10 +271,46 @@ def _pump(stream, path, secrets, limit):
     stream.close()
 
 
+def pump_to(stream, path, secrets, limit):
+    """Start a redacting log writer thread (shared by commands and agent adapters)."""
+    t = threading.Thread(target=_pump, args=(stream, path, secrets, limit), daemon=True)
+    t.start()
+    return t
+
+
 class Executor:
     def __init__(self, project, store):
         self.project, self.store = project, store
         self.runs_dir = project.dir / "runs"
+        self.trust = {}               # {"executables": {cid: path}, "pins": {cid: {rel: sha}}} set by Harness
+        self.authorize = lambda operation, target: False  # set by Harness
+
+    @property
+    def policy(self):
+        return self.project.config.get("security", {})
+
+    def check_command(self, command_id, command, primary, cwd):
+        """Refuse a command whose executable, pinned scripts or risk level differ from what was trusted."""
+        if (command["network"] or command["requires_credentials"]) and \
+                not self.authorize("run-command", command_id):
+            raise Refused(f"command '{command_id}' uses network or credentials and needs an owner "
+                          f"authorization (operation run-command, target {command_id})")
+        pins = self.trust.get("pins", {}).get(command_id)
+        if pins is None and self.trust:
+            raise Refused(f"command '{command_id}' was not part of the trusted manifest")
+        for rel, digest in (pins or {}).items():
+            here = inside(primary, rel)
+            if not here.is_file() or _normalized_sha(here) != digest:
+                raise Refused(f"pinned script '{rel}' differs from the trusted copy; command not run")
+        for rel in script_files(command):
+            if rel not in (pins or {}) and self.trust:
+                raise Refused(f"script '{rel}' of command '{command_id}' has no trusted copy; re-trust")
+        trusted_exe = self.trust.get("executables", {}).get(command_id)
+        forbidden = [str(self.project.root), *[str(p) for p in self.project.extra_forbidden_paths()], str(primary)]
+        exe = resolve(command, cwd, safe_path(os.environ.get("PATH", ""), forbidden)) if cwd.is_dir() else None
+        if trusted_exe and exe and os.path.normcase(os.path.realpath(exe)) != os.path.normcase(trusted_exe):
+            raise Refused(f"command '{command_id}' now resolves to {exe}, not the trusted {trusted_exe}")
+        return exe, forbidden
 
     def run(self, command_id, worktrees, task_id=None, exact=False, reuse=True, extra_env=None):
         """Run one manifest command. `worktrees` maps repository name -> checkout; the first is primary."""
@@ -130,11 +322,7 @@ class Executor:
             raise Refused(f"command '{command_id}' needs repository '{repo}', which this task does not check out")
         primary = worktrees[repo]
         cwd = inside(primary, command["cwd"])
-        for rel in command["pinned_files"]:
-            here, control = inside(primary, rel), inside(self.project.repo_path(repo), rel)
-            if not here.is_file() or not control.is_file() or \
-                    here.read_bytes().replace(b"\r\n", b"\n") != control.read_bytes().replace(b"\r\n", b"\n"):
-                raise Refused(f"pinned script '{rel}' differs from the trusted copy; command not run")
+        exe, forbidden = self.check_command(command_id, command, primary, cwd)
         checkpoints = {repo: gitops.rev(path) for repo, path in worktrees.items()}
         dirty = any(gitops.dirty_files(path) for path in worktrees.values())
         key = evidence_key(self.project, command_id, checkpoints, worktrees, exact)
@@ -148,31 +336,38 @@ class Executor:
         while True:
             attempts += 1
             result = self._once(command_id, command, cwd, worktrees, checkpoints, dirty, key, task_id,
-                                attempts, extra_env)
+                                attempts, extra_env, exe, forbidden)
             retryable = result["status"] in (TIMEOUT, INFRA) and attempts <= command["retries"]
             if not retryable:
                 return result
 
-    def _once(self, command_id, command, cwd, worktrees, checkpoints, dirty, key, task_id, attempt, extra_env):
+    def _once(self, command_id, command, cwd, worktrees, checkpoints, dirty, key, task_id, attempt, extra_env,
+              exe, forbidden):
         started = iso()
         record = {"argv": command["argv"], "cwd": command["cwd"], "attempt": attempt,
                   "definition": definition_hash(command), "platform": platform.platform(),
-                  "python": platform.python_version()}
+                  "python": platform.python_version(), "executable": exe}
         with self.store.tx() as c:
             run_id = c.execute(
-                "INSERT INTO runs(task_id,command_id,key,status,checkpoints,dirty,started,runner_pid,record)"
-                " VALUES(?,?,?,'RUNNING',?,?,?,?,?)",
+                "INSERT INTO runs(task_id,command_id,key,status,checkpoints,dirty,started,runner_pid,record,"
+                "runner_start) VALUES(?,?,?,'RUNNING',?,?,?,?,?,?)",
                 (task_id, command_id, key, canonical(checkpoints), int(dirty), started, os.getpid(),
-                 canonical(record))).lastrowid
+                 canonical(record), process_start(os.getpid()))).lastrowid
         folder = self.runs_dir / f"run-{run_id:06d}"
         folder.mkdir(parents=True, exist_ok=True)
+        scratch = folder / "home"
         out, err = folder / "stdout.log", folder / "stderr.log"
         env_extra = {f"HARNESS_REPO_{n.upper().replace('-', '_')}": str(p) for n, p in worktrees.items()}
         env_extra.update(extra_env or {})
-        env, secrets = environment(command, env_extra)
+        isolate = bool(self.policy.get("isolate_home", False))
+        if isolate:
+            scratch.mkdir(exist_ok=True)
+        env, secrets = environment(command, env_extra, forbidden, scratch, isolate)
         status, code, reason = INFRA, None, ""
         try:
-            exe = resolve(command, cwd) if cwd.is_dir() else None
+            mode = self.policy.get("network_isolation", "best-effort")
+            prefix = netns_prefix() if not command["network"] and mode != "off" else None
+            record["network_enforced"] = bool(prefix) if not command["network"] else None
             if command["platforms"] and platform.system().lower() not in command["platforms"]:
                 reason = "command is not supported on this operating system"
             elif exe is None:
@@ -180,9 +375,11 @@ class Executor:
             elif exe.lower().endswith((".cmd", ".bat")) and any(
                     ch in a for a in command["argv"][1:] for ch in "&|<>^%\""):
                 reason = "batch-file arguments may not contain shell metacharacters"
+            elif not command["network"] and mode == "required" and not prefix:
+                reason = "network isolation is required by policy but is not available on this machine"
             else:
-                status, code, reason = self._spawn([exe, *command["argv"][1:]], cwd, env, command, out, err,
-                                                   secrets)
+                status, code, reason = self._spawn([*(prefix or []), exe, *command["argv"][1:]], cwd, env,
+                                                   command, out, err, secrets, run_id, record)
         except KeyboardInterrupt:
             self._finish(run_id, INTERRUPTED, None, record, out, err, "interrupted by user")
             raise
@@ -190,15 +387,17 @@ class Executor:
             reason = str(e)
         return self._finish(run_id, status, code, record, out, err, reason)
 
-    def _spawn(self, argv, cwd, env, command, out, err, secrets):
-        kwargs = {} if os.name == "nt" else {"start_new_session": True}
+    def _spawn(self, argv, cwd, env, command, out, err, secrets, run_id=None, record=None):
+        kwargs = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else \
+            {"start_new_session": True}
         proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, **kwargs)
+        if run_id is not None and record is not None:  # COR-11: owned process group known before waiting
+            record.update(child_pid=proc.pid, child_start=process_start(proc.pid))
+            with self.store.tx() as c:
+                c.execute("UPDATE runs SET record=? WHERE id=? AND status='RUNNING'", (canonical(record), run_id))
         limit = self.project.limits["log_bytes"]
-        pumps = [threading.Thread(target=_pump, args=(s, p, secrets, limit), daemon=True)
-                 for s, p in ((proc.stdout, out), (proc.stderr, err))]
-        for t in pumps:
-            t.start()
+        pumps = [pump_to(s, p, secrets, limit) for s, p in ((proc.stdout, out), (proc.stderr, err))]
         deadline = time.monotonic() + command["timeout"]
         status = None
         try:
@@ -218,6 +417,11 @@ class Executor:
         except BaseException:
             _kill_tree(proc)
             raise
+        if os.name != "nt":  # leftover grandchildren of a finished command are not allowed to linger
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
         for t in pumps:
             t.join(10)
         code = proc.returncode
@@ -237,22 +441,34 @@ class Executor:
             record[name] = {"path": path.relative_to(self.project.dir).as_posix(), "sha256": file_sha(path)}
         record["reason"] = reason
         with self.store.tx() as c:
-            c.execute("UPDATE runs SET status=?,exit_code=?,finished=?,record=? WHERE id=?",
-                      (status, code, iso(), canonical(record), run_id))
             row = dict(c.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone())
-            self.store.event("run", task_id=row["task_id"], run=run_id, command=row["command_id"], status=status)
+            row.update(status=status, exit_code=code, record=canonical(record))
+            digest = run_digest(row)
+            c.execute("UPDATE runs SET status=?,exit_code=?,finished=?,record=?,digest=? WHERE id=?",
+                      (status, code, iso(), canonical(record), digest, run_id))
+            row = dict(c.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone())
+            self.store.event("run", task_id=row["task_id"], run=run_id, command=row["command_id"], status=status,
+                             digest=digest)
         row["record"] = record
         row["reused"] = False
         return row
 
     def reusable(self, key):
-        """The newest clean PASSED run with this key whose logs are still intact."""
+        """The newest clean PASSED run with this key whose logs and digest are still intact."""
         for row in self.store.all("SELECT * FROM runs WHERE key=? AND status='PASSED' AND dirty=0 "
                                   "ORDER BY id DESC", key):
-            row["record"] = json.loads(row["record"])
-            if self.logs_intact(row):
+            if self.untampered(row) and self.logs_intact(row):
+                row["record"] = json.loads(row["record"])
                 return row
         return None
+
+    def untampered(self, row):
+        """The row matches the digest computed when it finished, and the event log recorded that digest."""
+        if not row.get("digest") or run_digest(row) != row["digest"]:
+            return False
+        ev = self.store.one("SELECT data FROM events WHERE kind='run' AND json_extract(data,'$.run')=? "
+                            "ORDER BY seq DESC LIMIT 1", row["id"])
+        return bool(ev) and json.loads(ev["data"]).get("digest") == row["digest"]
 
     def logs_intact(self, row):
         record = row["record"] if isinstance(row["record"], dict) else json.loads(row["record"])
@@ -267,10 +483,12 @@ class Executor:
 
     def excerpt(self, row, lines=20):
         """Compact failure summary for humans and agents; full logs stay on disk."""
+        record = row["record"] if isinstance(row["record"], dict) else json.loads(row["record"])
         out = [f"run-{row['id']:06d} {row['command_id']}: {row['status']} "
-               f"{row['record'].get('reason', '')}".rstrip()]
+               f"{record.get('reason', '')}".rstrip()] if row.get("id") else \
+            [f"{row.get('command_id')}: {row['status']} {record.get('reason', '')}".rstrip()]
         for name in ("stdout", "stderr"):
-            path = self.project.dir / row["record"].get(name, {}).get("path", "missing")
+            path = self.project.dir / record.get(name, {}).get("path", "missing")
             if path.is_file():
                 tail = path.read_text(encoding="utf-8", errors="replace").rstrip().splitlines()[-lines:]
                 if tail:
@@ -279,16 +497,26 @@ class Executor:
 
 
 def reconcile_runs(store):
-    """Mark RUNNING records whose runner process is gone as INTERRUPTED (never as passed)."""
-    n = 0
+    """RUNNING records whose runner is gone become INTERRUPTED (never PASSED) -- unless the command's own
+    process group is still alive, in which case the run is reported as an orphan and left alone."""
+    n, orphans = 0, []
     with store.tx() as c:
-        for r in c.execute("SELECT id,runner_pid,task_id FROM runs WHERE status='RUNNING'").fetchall():
-            if r["runner_pid"] == os.getpid() or pid_alive(r["runner_pid"]):
+        for r in c.execute("SELECT id,runner_pid,runner_start,task_id,record FROM runs WHERE status='RUNNING'"
+                           ).fetchall():
+            if r["runner_pid"] == os.getpid() or identity_alive(r["runner_pid"], r["runner_start"]):
+                continue
+            record = json.loads(r["record"])
+            if group_alive(record.get("child_pid"), record.get("child_start")):
+                orphans.append({"run": r["id"], "task_id": r["task_id"], "pgid": record.get("child_pid")})
                 continue
             c.execute("UPDATE runs SET status='INTERRUPTED',finished=? WHERE id=?", (iso(), r["id"]))
             store.event("run_interrupted", task_id=r["task_id"], run=r["id"])
             n += 1
+    reconcile_runs.orphans = orphans
     return n
+
+
+reconcile_runs.orphans = []
 
 
 def aggregate(results):
@@ -304,3 +532,7 @@ def aggregate(results):
     if statuses & {TIMEOUT, INFRA}:
         return "INFRA_ERROR"
     return "INCOMPLETE"
+
+
+__all__ = ["Executor", "aggregate", "reconcile_runs", "redact", "redact_obj", "git_isolation", "pin_hashes",
+           "script_files", "resolve", "netns_prefix", "pid_alive"]

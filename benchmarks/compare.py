@@ -19,8 +19,12 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from support import CHECK, command, init_repo  # noqa: E402
 
+from harness import authz  # noqa: E402
 from harness.core import Harness  # noqa: E402
 from harness.scheduler import Scheduler  # noqa: E402
+
+# Demo only: a throwaway owner key held in memory. Real owners use `harness owner init`.
+OWNER = authz.Signer(authz.generate(2048))
 
 
 def timed(fn):
@@ -73,7 +77,7 @@ def v2(base, checks, failing, human):
     (folder / "plan.json").write_text(json.dumps({"phases": [{"id": "1"}], "tasks": tasks}))
     h = Harness(base)
     try:
-        h.trust("owner")
+        h.trust(OWNER)
 
         def run():
             return Scheduler(h, {}, log=lambda *_: None).run()

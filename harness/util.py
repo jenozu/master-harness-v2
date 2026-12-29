@@ -162,3 +162,84 @@ def _segment_overlap(a: str, b: str) -> bool:
 
     (pa, sa), (pb, sb) = ends(a), ends(b)
     return (pa.startswith(pb) or pb.startswith(pa)) and (sa.endswith(sb) or sb.endswith(sa))
+
+
+def process_start(pid):
+    """An opaque token for when process `pid` started, or None when it cannot be read.
+
+    A PID plus its start time identifies one process; a reused PID has a different start time.
+    """
+    if not pid or int(pid) <= 0:
+        return None
+    pid = int(pid)
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            k32 = ctypes.windll.kernel32
+            handle = k32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return None
+            times = [wintypes.FILETIME() for _ in range(4)]
+            ok = k32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times])
+            k32.CloseHandle(handle)
+            return f"{times[0].dwHighDateTime}:{times[0].dwLowDateTime}" if ok else None
+        stat = Path(f"/proc/{pid}/stat")
+        if stat.exists():
+            return stat.read_text().rsplit(")", 1)[1].split()[19]
+        import subprocess
+        r = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10)
+        return r.stdout.strip() or None
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def identity_alive(pid, start=None) -> bool:
+    """True if the process that was recorded as (pid, start) still runs. A reused PID counts as gone."""
+    if not pid_alive(pid):
+        return False
+    if start:
+        current = process_start(pid)
+        if current is not None and current != start:
+            return False
+    return True
+
+
+class FileLock:
+    """Exclusive advisory lock shared by every process on this machine (fcntl / msvcrt)."""
+
+    def __init__(self, path, timeout=120):
+        self.path, self.timeout, self._fh = Path(path), timeout, None
+
+    def __enter__(self):
+        import time
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._fh = open(self.path, "a+b")
+        deadline = time.monotonic() + self.timeout
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fh.seek(0)
+                    msvcrt.locking(self._fh.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                if time.monotonic() > deadline:
+                    self._fh.close()
+                    raise HarnessError(f"timed out waiting for lock {self.path}")
+                time.sleep(0.05)
+
+    def __exit__(self, *exc):
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self._fh.seek(0)
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            self._fh.close()

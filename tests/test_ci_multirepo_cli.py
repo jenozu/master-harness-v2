@@ -5,7 +5,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from support import CHECK, Case, agent, command, gitops, init_repo
+from support import OWNER, CHECK, Case, agent, command, gitops, init_repo
 
 from harness import ci, dashboard, discover
 
@@ -100,10 +100,16 @@ class MultiRepository(Case):
 
 
 class CommandLine(Case):
-    def harness(self, *args, cwd=None):
+    def harness(self, *args, cwd=None, env=None):
+        import os
+        home = self.tmp / "owner-home"
+        if not (home / "owner.key").exists():
+            from harness import authz
+            authz.create_key_file("test passphrase", bits=1024, path=home / "owner.key", iterations=1000)
         return subprocess.run([sys.executable, "-m", "harness", *args, "--project", str(cwd or self.root)],
                               cwd=REPO, capture_output=True, text=True, encoding="utf-8", timeout=120,
-                              stdin=subprocess.DEVNULL)
+                              stdin=subprocess.DEVNULL, env={**os.environ, "HARNESS_OWNER_HOME": str(home),
+                                                             **(env or {})})
 
     def test_exit_codes_and_owner_gates(self):
         h = self.project([{"id": "S", "phase": "1", "type": "SCRIPT", "verify": ["a"]}],
@@ -112,7 +118,7 @@ class CommandLine(Case):
         denied = self.harness("trust")
         self.assertEqual(denied.returncode, 3, "a non-interactive process cannot trust")
         self.assertIn("interactive terminal", denied.stderr)
-        h.trust("owner")
+        h.trust(OWNER)
         self.assertEqual(self.harness("start", "--dry-run").returncode, 0)
         self.assertEqual(h.store.one("SELECT COUNT(*) n FROM runs")["n"], 0, "dry run executes nothing")
         self.assertEqual(self.harness("start").returncode, 0)
@@ -159,7 +165,7 @@ class ManualRoute(Case):
         gitops.git(self.root, "add", "-A")
         gitops.git(self.root, *gitops.IDENTITY, "commit", "-qm", "adopt harness")
         h = self.open()
-        h.trust("owner")
+        h.trust(OWNER)
 
         def cli(*args):
             r = subprocess.run([sys.executable, str(REPO / "harness_run.py"), *args, "-C", str(self.root)],
@@ -177,7 +183,7 @@ class ManualRoute(Case):
         h.submit(body)
         cli("checks", "verify", "A")
         self.assertEqual(h.states()["A"], "AWAITING_APPROVAL")
-        h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], True, "owner")
+        h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], True, OWNER)
         self.assertEqual(h.states()["A"], "COMPLETED")
         self.assertIn("1/1 accepted", cli("status"))
 

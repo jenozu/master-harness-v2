@@ -14,10 +14,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from harness import gitops, report  # noqa: E402
+from harness import authz, gitops, report  # noqa: E402
 from harness.adapters import MockAdapter  # noqa: E402
 from harness.core import Harness  # noqa: E402
 from harness.scheduler import Scheduler  # noqa: E402
+
+# Demo only: a throwaway owner key held in memory. Real owners use `harness owner init`.
+OWNER = authz.Signer(authz.generate(2048))
 
 CHECK = """import pathlib, sys
 for name in sys.argv[1:]:
@@ -80,7 +83,7 @@ def run(root, log=print):
     build(root)
     h = Harness(root)
     try:
-        h.trust("owner")
+        h.trust(OWNER)
         lost = h.claim("FORMAT", "vanished-worker", lease=-1)  # a worker that disappears mid-task
         (Path(lost["worktree"]) / "format.txt").write_text("unfinished\n")
         providers = adapters()
@@ -93,7 +96,7 @@ def run(root, log=print):
         log("--- owner: confirms the lost worker is stopped, and makes the one decision")
         preserved = h.recover("FORMAT", confirm_stopped=True)
         pending = h.store.one("SELECT id FROM approvals WHERE status='pending'")
-        h.decide(pending["id"], True, "owner")
+        h.decide(pending["id"], True, OWNER)
 
         log("--- run 2")
         second = Scheduler(h, providers, log).run()

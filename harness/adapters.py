@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 
 from . import gitops
-from .executor import BASE_ENV, _kill_tree
+from .executor import BASE_ENV, _kill_tree, git_isolation, known_secrets, pump_to
 from .util import ConfigError, inside, write_json
 
 USAGE_LIMIT = r"(?i)usage limit|rate limit|quota exceeded|limit reached|too many requests"
@@ -135,21 +135,34 @@ class ProcessAdapter(Adapter):
         log.parent.mkdir(parents=True, exist_ok=True)
         keep = set(BASE_ENV) | {n.upper() for n in self.config.get("env_passthrough", [])}
         env = {k: v for k, v in os.environ.items() if k.upper() in keep}
+        passed = [os.environ[n] for n in self.config.get("env_passthrough", []) if n in os.environ]
+        if self.config.get("git_isolation", True):
+            # Cooperative for agents (an agent controls its own subprocesses), but it stops accidental pushes
+            # and credential-helper use by default. Server-side branch protection is the real enforcement.
+            env.update(git_isolation())
         env["HARNESS_AGENT_ID"] = claim["agent_id"]
+        env["HARNESS_SESSION_ID"] = claim["session_id"]
+        env["HARNESS_ASSIGNMENT_GENERATION"] = str(claim["generation"])
         argv = [a.replace("{packet}", str(packet)).replace("{worktree}", claim["worktree"])
                 for a in self.config["argv"]]
         argv[0] = shutil.which(argv[0]) or argv[0]
-        with open(packet, "rb") as stdin, open(log, "wb") as out:
-            proc = subprocess.Popen(argv, cwd=claim["worktree"], env=env, stdin=stdin, stdout=out,
+        with open(packet, "rb") as stdin:
+            proc = subprocess.Popen(argv, cwd=claim["worktree"], env=env, stdin=stdin, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT,
                                     **({} if os.name == "nt" else {"start_new_session": True}))
-        self.sessions[session] = (proc, log)
+        # SEC-05: agent output reaches disk only through the redacting writer.
+        pump = pump_to(proc.stdout, log, known_secrets(passed), harness.project.limits["log_bytes"])
+        self.sessions[session] = (proc, log, pump)
         return {"session_id": session, "pid": proc.pid}
 
     def status(self, session_id):
         if session_id not in self.sessions:
             return "unknown"
-        return "running" if self.sessions[session_id][0].poll() is None else "exited"
+        proc, _, pump = self.sessions[session_id]
+        if proc.poll() is None:
+            return "running"
+        pump.join(5)
+        return "exited"
 
     def cancel(self, session_id):
         if self.status(session_id) != "running":
@@ -158,13 +171,26 @@ class ProcessAdapter(Adapter):
         return True
 
     def classify_error(self, session_id):
-        proc, log = self.sessions[session_id]
-        tail = log.read_bytes()[-4000:].decode("utf-8", "replace")
+        proc, log, pump = self.sessions[session_id]
+        pump.join(5)
+        tail = log.read_bytes()[-4000:].decode("utf-8", "replace") if log.is_file() else ""
         pattern = self.config.get("usage_limit_pattern", USAGE_LIMIT)
         return "usage_limit" if proc.returncode != 0 and re.search(pattern, tail) else "error"
 
 
 KINDS = {"manual": ManualAdapter, "mock": MockAdapter, "process": ProcessAdapter}
+
+# Starting points for project.json "adapters". Nothing here runs unless the owner copies a preset into the
+# trusted configuration; real providers are never activated by the harness itself. The argv follows each
+# CLI's documented headless mode at the time of writing; verify it against your installed version.
+PRESETS = {
+    "claude-code": {"type": "process", "argv": ["claude", "-p", "--output-format", "text"],
+                    "usage_limit_pattern": r"(?i)usage limit|rate limit|limit reached|5-hour limit|quota",
+                    "timeout_seconds": 3600, "cooldown_seconds": 3600},
+    "codex": {"type": "process", "argv": ["codex", "exec", "-"],
+              "usage_limit_pattern": r"(?i)usage limit|rate limit|quota exceeded|too many requests",
+              "timeout_seconds": 3600, "cooldown_seconds": 3600},
+}
 
 
 def load(project):

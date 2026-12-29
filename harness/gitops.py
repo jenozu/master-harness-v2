@@ -4,7 +4,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from .util import HarnessError
+from .util import FileLock, HarnessError
 
 IDENTITY = ["-c", "user.name=harness", "-c", "user.email=harness@localhost"]
 # Hooks and fsmonitor are programs an agent could plant; the harness's own git calls never run them.
@@ -58,22 +58,43 @@ def tracked(cwd, ref="HEAD"):
     return files
 
 
-_WORKTREES = threading.Lock()  # concurrent `git worktree add` calls race inside one repository
+_WORKTREES = threading.Lock()
 
 
-def ensure_worktree(repo, path, branch, base):
-    with _WORKTREES:
-        return _ensure_worktree(repo, path, branch, base)
+class WorktreeQuarantined(HarnessError):
+    """An existing worktree is not where the harness left it; it is kept untouched for a person to inspect."""
 
 
-def _ensure_worktree(repo, path, branch, base):
-    """Create (or reuse, preserving its contents) an isolated worktree on `branch`."""
+def common_dir(repo):
+    out = git(repo, "rev-parse", "--git-common-dir")
+    path = Path(out)
+    return path if path.is_absolute() else (Path(repo) / path).resolve()
+
+
+def ensure_worktree(repo, path, branch, base, expected_heads=None):
+    """Serialised across threads *and* processes: concurrent `git worktree add` races inside one repository."""
+    with _WORKTREES, FileLock(common_dir(repo) / "harness-worktree.lock"):
+        return _ensure_worktree(repo, path, branch, base, expected_heads)
+
+
+def _ensure_worktree(repo, path, branch, base, expected_heads=None):
+    """Create (or reuse, preserving its contents) an isolated worktree on `branch`.
+
+    A reused worktree must be on the reserved branch and, when `expected_heads` is given, at one of those
+    commits (or a descendant of the reserved base). A checkout at any other commit is quarantined."""
     path = Path(path)
     if (path / ".git").exists():
         current = git(path, "rev-parse", "--abbrev-ref", "HEAD")
         if current != branch:
-            raise HarnessError(f"{path} is on {current}, expected {branch}; not touching it")
+            raise WorktreeQuarantined(f"{path} is on {current}, expected {branch}; not touching it")
+        if expected_heads:
+            head = rev(path)
+            if head not in expected_heads and not any(is_ancestor(path, h, head) for h in expected_heads):
+                raise WorktreeQuarantined(f"{path} is at {head[:12]}, which is not the reserved checkpoint "
+                                          f"or a descendant of it; kept untouched for inspection")
         return path
+    if path.exists() and any(path.iterdir()):
+        raise WorktreeQuarantined(f"{path} exists but is not a git worktree; not touching it")
     path.parent.mkdir(parents=True, exist_ok=True)
     git(repo, "worktree", "prune")
     exists = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False).returncode == 0
