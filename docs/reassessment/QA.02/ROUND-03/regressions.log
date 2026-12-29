@@ -1,0 +1,12 @@
+test_qa02_f2_missing_map_never_retains_a_stale_consumer_pass (test_final_corrections.IM02Incremental.test_qa02_f2_missing_map_never_retains_a_stale_consumer_pass) ... ok
+test_qa02_f2_incomplete_map_counts_the_whole_tree (test_final_corrections.IM02Incremental.test_qa02_f2_incomplete_map_counts_the_whole_tree) ... ok
+test_qa02_f2_a_map_of_one_repository_does_not_scope_another (test_final_corrections.IM02Incremental.test_qa02_f2_a_map_of_one_repository_does_not_scope_another) ... ok
+test_qa02_f2_unrelated_component_and_docs_changes_still_reuse (test_final_corrections.IM02Incremental.test_qa02_f2_unrelated_component_and_docs_changes_still_reuse) ... ok
+test_qa02_f3_inherited_temp_directories_are_part_of_the_evidence (test_final_corrections.IM02Incremental.test_qa02_f3_inherited_temp_directories_are_part_of_the_evidence) ... ok
+test_qa02_f3_temp_directory_set_by_the_command_ignores_the_inherited_one (test_final_corrections.IM02Incremental.test_qa02_f3_temp_directory_set_by_the_command_ignores_the_inherited_one) ... ok
+test_policy_versioning_invalidates_older_evidence (test_final_corrections.IM02Incremental.test_policy_versioning_invalidates_older_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 2.842s
+
+OK

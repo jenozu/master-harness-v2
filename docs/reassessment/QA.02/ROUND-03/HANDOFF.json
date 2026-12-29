@@ -1,0 +1,63 @@
+{
+  "assignment_id": "QA.02",
+  "round": "ROUND-03",
+  "previous_checkpoint": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+  "audited_commit_sha": "06679b7e783110e61f4ea65e2ddbaf8d6758497e",
+  "verdict": "PASS",
+  "finding_dispositions": {
+    "QA02-F2": "VERIFIED_RESOLVED",
+    "QA02-F3": "VERIFIED_RESOLVED"
+  },
+  "release_blockers": [],
+  "non_blocking_backlog": [
+    "QA02-N1"
+  ],
+  "targeted_methods_passed": 11,
+  "benchmarks": {
+    "mapped": {
+      "selected": 36,
+      "executed": 11,
+      "reused": 25,
+      "seconds": 7.22
+    },
+    "unmapped": {
+      "selected": 36,
+      "executed": 36,
+      "reused": 0,
+      "seconds": 19.26
+    }
+  },
+  "prior_evidence_affected": [
+    "Policy-v2 cached evidence invalid under policy v3; coordinator must reconcile stored verification and exact-checkpoint acceptance evidence",
+    "QA.03 timing/resource occupancy may differ with conservative reruns"
+  ],
+  "documented_limitation": "Omitted dependency edges in otherwise complete maps cannot be detected; declarations must be maintained.",
+  "source_changes": [
+    "harness/executor.py",
+    "harness/incremental.py"
+  ],
+  "evidence_references": [
+    "REPORT.md",
+    "EVIDENCE.md",
+    "regressions.log",
+    "residuals.log",
+    "effective-policy.log",
+    "benchmark-mapped.json",
+    "benchmark-unmapped.json",
+    "reproductions/"
+  ],
+  "required_owner_decisions": [],
+  "dependencies_on_other_assignments": [
+    "Coordinator reconciliation of QA.01 acceptance evidence and QA.03 operational timing"
+  ],
+  "environmental_limitations": [
+    "Linux Python 3.12 only",
+    "No full suite, hosted checks, JS/TS runtime, or real providers"
+  ],
+  "weighted_rubric_scores": {
+    "new_scores": null,
+    "status": "Historical rubric unchanged; this scope does not rescore whole categories"
+  },
+  "owner_acceptance": false,
+  "next_action": "Coordinator reconciles final release evidence; no remaining QA.02 blocker in verified scope."
+}

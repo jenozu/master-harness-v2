@@ -1,0 +1,111 @@
+{
+ "components": 6,
+ "simulated_check_seconds": 0.4,
+ "iterations": [
+  {
+   "task_id": "T0",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 3.176,
+   "invalidated": []
+  },
+  {
+   "task_id": "T1",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 2.989,
+   "invalidated": [
+    "auth: relevant content changed: billing/mod.py",
+    "billing: relevant content changed: billing/mod.py",
+    "search: relevant content changed: billing/mod.py",
+    "ui: relevant content changed: billing/mod.py",
+    "api: relevant content changed: billing/mod.py",
+    "jobs: relevant content changed: billing/mod.py"
+   ]
+  },
+  {
+   "task_id": "T2",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 3.042,
+   "invalidated": [
+    "auth: relevant content changed: search/mod.py",
+    "billing: relevant content changed: search/mod.py",
+    "search: relevant content changed: search/mod.py",
+    "ui: relevant content changed: search/mod.py",
+    "api: relevant content changed: search/mod.py",
+    "jobs: relevant content changed: search/mod.py"
+   ]
+  },
+  {
+   "task_id": "T3",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 3.315,
+   "invalidated": [
+    "auth: relevant content changed: ui/mod.py",
+    "billing: relevant content changed: ui/mod.py",
+    "search: relevant content changed: ui/mod.py",
+    "ui: relevant content changed: ui/mod.py",
+    "api: relevant content changed: ui/mod.py",
+    "jobs: relevant content changed: ui/mod.py"
+   ]
+  },
+  {
+   "task_id": "T4",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 3.589,
+   "invalidated": [
+    "auth: relevant content changed: api/mod.py",
+    "billing: relevant content changed: api/mod.py",
+    "search: relevant content changed: api/mod.py",
+    "ui: relevant content changed: api/mod.py",
+    "api: relevant content changed: api/mod.py",
+    "jobs: relevant content changed: api/mod.py"
+   ]
+  },
+  {
+   "task_id": "T5",
+   "checks_available": 6,
+   "checks_selected": 6,
+   "checks_executed": 6,
+   "checks_reused": 0,
+   "seconds": 3.146,
+   "invalidated": [
+    "auth: relevant content changed: jobs/mod.py",
+    "billing: relevant content changed: jobs/mod.py",
+    "search: relevant content changed: jobs/mod.py",
+    "ui: relevant content changed: jobs/mod.py",
+    "api: relevant content changed: jobs/mod.py",
+    "jobs: relevant content changed: jobs/mod.py"
+   ]
+  }
+ ],
+ "totals": {
+  "checks_selected": 36,
+  "checks_executed": 36,
+  "checks_reused": 0,
+  "verification_seconds_measured": 19.26,
+  "all_checks_every_time_would_execute": 36,
+  "executions_avoided": 0
+ },
+ "states": {
+  "T0": "COMPLETED",
+  "T1": "COMPLETED",
+  "T2": "COMPLETED",
+  "T3": "COMPLETED",
+  "T4": "COMPLETED",
+  "T5": "COMPLETED"
+ }
+}
