@@ -1,5 +1,8 @@
 # Independent reassessment instructions (for GPT or any reviewer)
 
+> Historical: written before owner decision D.03. A macOS job is no longer part of the gate; see
+> `release-preparation/REPORT.md` for the current check list.
+
 You are reassessing Candidate A after remediation. Do not rely on the implementer's summaries; verify.
 
 ## Pin the checkpoint

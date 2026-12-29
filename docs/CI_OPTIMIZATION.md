@@ -75,6 +75,7 @@ A local pass never replaces a hosted check at release; `ci.local_equivalent` onl
 
 ## This repository's own workflow
 `.github/workflows/test.yml` pins actions to commit SHAs, uses a read-only token, classifies the **whole**
-pull request diff, skips the three-platform matrix only for documentation-only pull requests, and always
+pull request diff, skips the Windows/Linux matrix only for documentation-only pull requests, and always
 reports one stable check named `required` that fails if any test job failed, was cancelled or did not run when
-it should have. Make `required` the required status check in branch protection (owner action).
+it should have. The matrix is Linux (Python 3.10 and 3.12) and Windows (Python 3.12); macOS is deferred to V2.1
+(owner decision D.03). Make `required` the required status check in branch protection (owner action).

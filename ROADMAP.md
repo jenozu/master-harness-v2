@@ -27,7 +27,7 @@ graph LR
   P2 --> P4[4 handoffs]
   P3 --> P4
   P4 --> P5[5 orchestration] --> P6[6 verification, CI] --> P7[7 owner interface] --> P8[8 final acceptance]
-  P8 --> G1[G1 publish] --> G2[G2 hosted CI, 3 OS]
+  P8 --> G1[G1 publish] --> G2[G2 hosted CI, Windows and Linux]
   P8 --> G3[G3 independent audit]
   G2 --> G3
   G3 --> G4[G4 real-agent trial] --> G5[G5 owner acceptance]
@@ -37,7 +37,8 @@ graph LR
 - [x] Local regression, demo and V1 pilot on Windows
 - [x] Section 33 comparison (`docs/COMPARISON.md`)
 - [x] G1 Published; draft PR #1, unmerged (repository public by owner's choice)
-- [x] G2 Hosted CI on Windows, Linux, macOS: 55/55 each
+- [x] G2 Hosted CI on Windows, Linux, macOS: 55/55 each (historical, at the original publication commit; not
+  evidence for the current code)
 - [x] G3 Independent audit (`audit/independent-comparison` @ `5bfe353`): received 2026-12-18
 - [x] G3a Audit remediation MH2-R00..R13 (`docs/remediation/REMEDIATION_CHECKLIST.md`), regression tests for every
   confirmed finding, independent verification, hosted CI at the exact remediation SHA
@@ -47,12 +48,16 @@ graph LR
 - [x] G3d Bounded final remediation IM.01–IM.05 (`docs/remediation/final-corrections/`)
 - [x] G3e Owner decisions D.01/IM.06 (implemented: `cryptography` Ed25519) and D.02/IM.07 (V2.0 restricted
   release, documented in `docs/RELEASE_V2_0_RESTRICTIONS.md`)
-- [ ] G3f Correction-specific independent verification (coordinator) (`docs/remediation/REASSESSMENT_INSTRUCTIONS.md`)
-- [ ] G4 Real-agent trial (owner-initiated)
+- [x] G3f Correction-specific verification: QA.01 and QA.03 ROUND-02 PASS at `46401cf`, QA.02 ROUND-03 PASS at
+  `06679b7`; QA.04 integration review CONDITIONAL (`audit/qa-04-integration`)
+- [x] G3g Release preparation INT.01-INT.04 (`docs/remediation/release-preparation/`)
+- [ ] G3h Hosted `required` green at the final SHA
+- [ ] G4 Windows desktop and real-agent trial (owner-initiated)
 - [ ] G5 Owner acceptance (V2.0, restricted release)
 
 ## V2.1 (mandatory before unrestricted or unattended operation)
 - [ ] V2.1 Hardened controller/worker isolation, steps V2.1-1..7 in `docs/RELEASE_V2_0_RESTRICTIONS.md`
+- [ ] V2.1 macOS support and mandatory macOS verification in the required gate (owner decision D.03)
 - [ ] V2.1 Non-blocking external waits and deterministic CI monitoring (owner requirement, 2026-12-29).
   Waits on hosted CI, approvals or other external events must not hold an agent session open. The harness
   records the wait as a resumable state with the exact SHA and run id. It checks status on a bounded,

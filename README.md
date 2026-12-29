@@ -3,12 +3,17 @@
 Coordinates AI coding agents and deterministic local execution across a software project. AI reasons;
 ordinary code schedules, claims, runs checks, records evidence and decides what counts as done.
 
-Python 3.10+ and Git. No dependencies, no API keys, no server, no administrator rights.
+Python 3.10+, Git and one Python package, `cryptography` (installed with the harness). No API keys, no
+server, no administrator rights for the harness itself.
+
+**Supported in V2.0: Windows and Linux.** macOS is not verified; macOS support is deferred to V2.1.
 
 ## Quick start (Windows)
 
+First-time setup, step by step: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
+
 ```powershell
-python -m pip install -e .            # optional; the launchers work without it
+python -m pip install -e .                   # required: installs the harness and cryptography
 .\harness.ps1 owner init                     # once per machine: your encrypted signing key
 .\harness.ps1 init -C C:\path\to\project
 .\harness.ps1 discover --write -C C:\path\to\project
@@ -18,9 +23,9 @@ python -m pip install -e .            # optional; the launchers work without it
 .\Start-Harness.ps1 -Project C:\path\to\project
 ```
 
-Linux/macOS: `./harness.sh <command>`. From the original master-harness: `harness migrate tasks.json`.
+Linux: `python3 -m pip install -e .` (in a virtual environment), then `sh harness.sh <command>`. From the original master-harness: `harness migrate tasks.json`.
 
-**Resume or recover, one command:** `.\Resume-Harness.ps1 -Project <dir>` or double-click `start-harness.bat`.
+**Resume or recover, one command:** `.\Resume-Harness.ps1 -Project <dir>` or double-click `start-harness.bat` (see the note in [Windows setup](docs/WINDOWS_SETUP.md)).
 
 ## See it work
 

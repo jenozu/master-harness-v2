@@ -1,8 +1,13 @@
 # Getting started
 
+## Before you start
+Install from the harness folder with `python -m pip install -e .`. This is required: it installs the
+`cryptography` package that owner signing needs. On Windows follow [WINDOWS_SETUP](WINDOWS_SETUP.md).
+V2.0 supports Windows and Linux. Below, `harness` means `harness.bat` on Windows or `sh harness.sh` on Linux.
+
 ## Once per machine: the owner key
-`harness owner init` (in your own terminal) creates an encrypted Ed25519 signing key (needs `python -m pip install "cryptography>=42"`) in your user profile
-(`%APPDATA%\master-harness\owner.key` on Windows, `~/.config/master-harness/owner.key` elsewhere) protected
+`harness owner init` (in your own terminal) creates an encrypted Ed25519 signing key in your user profile
+(`%APPDATA%\master-harness\owner.key` on Windows, `~/.config/master-harness/owner.key` on Linux) protected
 by a passphrase you choose. Trust and every approval are signed with it. Back the file up; the passphrase is
 never stored. `harness owner show` prints its fingerprint.
 

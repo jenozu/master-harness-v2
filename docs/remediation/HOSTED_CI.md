@@ -32,3 +32,7 @@ At `4161dc9` the harness verified its own tier-4 task and then read these hosted
 with `required_hosted_checks: ["required"]` → RELEASE_ELIGIBLE → COMPLETED; with an extra nonexistent check →
 BLOCKED (`nonexistent-check: missing`), task held at VERIFIED. Record:
 `verification/live-release-gate-4161dc9.json`.
+
+## Note (owner decision D.03)
+The runs above are history. From release preparation on, the matrix is Linux 3.10/3.12 and Windows 3.12; there
+is no macOS job. Earlier macOS passes are not a V2.0 compatibility claim.

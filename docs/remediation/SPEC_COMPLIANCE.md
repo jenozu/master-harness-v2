@@ -6,13 +6,24 @@ mapped in the last column for traceability only; it is not a replacement for any
 **Status:** Met (implemented and demonstrated by an executed test) · Partial (implemented, with a stated gap) ·
 Unverified (implemented, cannot be tested here) · Owner (needs an owner action or decision) · N/A.
 
+**Owner amendment D.03 (platform scope).** The specification asks for Linux and macOS support alongside
+Windows priority (§2, §5) and for testing "where available" (§31 phase 8). For V2.0 the owner requires Windows
+and Linux and defers macOS support and verification to V2.1. The specification file is not edited.
+
+| Spec clause | V2.0 | V2.1 |
+|---|---|---|
+| §2, §5: Windows | Mandatory, hosted gate | unchanged |
+| §2, §5: Linux | Mandatory, hosted gate | unchanged |
+| §2, §5, §31: macOS | **Deferred, not verified** | Support and mandatory verification |
+
+
 | § | Requirement | Status | Evidence / gap | AC |
 |---|---|---|---|---|
 | 1 | Mission: reusable autonomous harness | Met | end-to-end demo, 100+ tests | — |
 | 2 | Primary objectives | Met / Partial | see rows below; real providers unverified | — |
 | 3 | Reference repository audit | Met | `docs/REFERENCE_AUDIT.md` (original at `9d52e9c`); converter for its `tasks.json` | AC-01 |
 | 4 | Layers A–F separated | Met | `config` (A), `graph`/`discover` (B), `core`/`scheduler`/`verification` (C), `executor` (D), `adapters` (E), `report`/`dashboard`/`cli` (F) | — |
-| 5 | Technology: Python stdlib, SQLite, git, no services | Met | no dependencies; tested on 3.10 and 3.13 locally, 3.12 hosted | — |
+| 5 | Technology: Python stdlib, SQLite, git, no services | Met | one authorized dependency, `cryptography` (D.01); tested on 3.10 and 3.13 locally, 3.10 and 3.12 hosted | — |
 | 6 | Initialization and discovery | Met | `init`, `discover --write` (executes nothing), `migrate` | AC-02 |
 | 7 | Task planning fields incl. resource estimates, continuation | Partial | `estimate`, `continuation_of`, `resource_class` accepted and stored; estimates are not used for scheduling | AC-03 |
 | 8 | SCRIPT / AGENT / REVIEW / HYBRID / HUMAN | Met | `tests/test_scheduling.py`, `test_end_to_end.py` | — |

@@ -4,9 +4,16 @@
 hosted results and their exact SHAs are in `docs/remediation/HOSTED_CI.md`, independent verification in
 `docs/remediation/INDEPENDENT_VERIFICATION.md`.
 
-Run: `python -m unittest discover -s tests` (180 tests after owner decision D.01; comprehensive local runs on Linux,
-Python 3.13 — see `docs/remediation/final-corrections/EVIDENCE.md`; Python 3.10/3.12 on Linux, Windows and macOS by
-hosted CI at the final SHA). The harness also verifies itself: the repository's own `.harness/` tier-4 `REGRESSION` task
+Run: `python -m unittest discover -s tests`. Evidence comes in four kinds, which do not substitute for each other:
+
+| Kind | State |
+|---|---|
+| Hosted, current | Required at the final SHA: Linux Python 3.10 and 3.12, Windows Python 3.12, and `required`. See PR #1 |
+| Historical | Earlier local and hosted runs at earlier SHAs (`docs/remediation/HOSTED_CI.md`, `final-corrections/`). Not acceptance of the current commit |
+| Windows desktop | **Not executed** at this code (`docs/remediation/release-preparation/WINDOWS_ACCEPTANCE.md`) |
+| Real provider (Claude Code, Codex) | **Not executed** |
+
+macOS is outside V2.0 (owner decision D.03); no macOS compatibility is claimed. The harness also verifies itself: the repository's own `.harness/` tier-4 `REGRESSION` task
 ran under the harness at `a4876f7` (106/106 at that commit, network namespace enforced, verification PASSED at that exact
 commit).
 
@@ -49,7 +56,7 @@ V = passes its test · P = partly demonstrated · U = not verified
 ## §36 completion criteria
 | # | Criterion | |
 |---|---|---|
-| 1-8 | Application, engine without AI, claims, isolation, handoffs, progression, approvals, recovery | V (Windows) |
+| 1-8 | Application, engine without AI, claims, isolation, handoffs, progression, approvals, recovery | V by tests; Windows desktop trial outstanding |
 | 9 | Claude↔GPT handoff | P: tested with two mock providers across separate harness instances from persisted state alone; no real model (owner action O-04) |
 | 10 | CI planning and evidence reuse | V |
 | 11 | Acceptance tests demonstrate the above | P: see P rows |

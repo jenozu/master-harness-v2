@@ -1,8 +1,10 @@
 name: test
 # Remediation MH2-R09: actions pinned to commit SHAs, read-only token, and one stable required check
 # ("required") that exists on every pull request, including documentation-only ones. The expensive
-# three-platform matrix is skipped (not removed) when only documentation changed; "required" then still
+# Windows/Linux matrix is skipped (not removed) when only documentation changed; "required" then still
 # reports, and it fails closed if any test job failed, was cancelled or did not run when it should have.
+# Owner decision D.03: V2.0 supports Windows and Linux. macOS support and its verification are deferred to
+# V2.1, so there is no macOS job; no macOS compatibility is claimed.
 on:
   pull_request:
   push:
@@ -46,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.12"]
         include:
           - os: ubuntu-latest
@@ -75,5 +77,6 @@ jobs:
           if [ "${{ needs.changes.outputs.code }}" = "true" ]; then
             [ "${{ needs.test.result }}" = "success" ] || { echo "tests did not all pass"; exit 1; }
           else
+            [ "${{ needs.changes.outputs.code }}" = "false" ] || { echo "change classification is missing"; exit 1; }
             [ "${{ needs.test.result }}" = "skipped" ] || { echo "unexpected test result"; exit 1; }
           fi

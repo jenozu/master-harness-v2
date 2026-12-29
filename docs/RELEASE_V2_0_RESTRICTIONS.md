@@ -4,6 +4,12 @@ The owner has decided that **V2.0 is a restricted release** for trusted, coopera
 low-risk projects. Hardened controller/worker isolation is a **mandatory V2.1 milestone**, and it must be
 delivered before any unrestricted or unattended operation.
 
+## Supported platforms (owner decision D.03)
+V2.0 supports **Windows and Linux**, and both are mandatory in the hosted release gate: Linux with Python 3.10
+and 3.12, Windows with Python 3.12. A failed, cancelled or missing mandatory job keeps `required` from passing.
+**macOS is not supported or verified in V2.0.** Support and mandatory verification are deferred to V2.1. Code
+that handles macOS stays in place but carries no compatibility claim.
+
 ## Permitted use (V2.0)
 - Agents are trusted and cooperative: your own configured tools, not code or agents from unknown parties.
 - Projects are low-risk: no production credentials, no deployment rights, no customer data. Any project
@@ -48,3 +54,7 @@ delivered before any unrestricted or unattended operation.
 | V2.1-7 | Release-gate switch: unattended or unrestricted mode is refused unless the isolation self-check passes | Test |
 
 Until V2.1 is accepted, the restrictions in this file apply.
+
+## V2.1 roadmap: macOS
+Add macOS back to the hosted matrix as a mandatory job, pass the full suite on it at an exact SHA, and only
+then claim support.

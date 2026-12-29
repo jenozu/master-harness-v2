@@ -6,7 +6,8 @@
   instances, not with two real models. Owner action O-04.
 - **Launchers by double-click** and real-user Windows workflows: the unit suite runs on hosted
   `windows-latest`; `.bat`/`.ps1` launchers were last run by hand on Windows 11 before remediation.
-- Python versions: 3.10 and 3.13 run locally (Linux), 3.12 on hosted Windows/macOS/Linux, 3.10 on hosted Linux.
+- Python versions: 3.10 and 3.13 run locally (Linux), 3.12 on hosted Windows/Linux, 3.10 on hosted Linux.
+- **macOS** is not verified and not supported in V2.0 (owner decision D.03, deferred to V2.1).
 - `network: false` enforcement was executed only on a Linux host that allows user namespaces; hosted runners
   that restrict them skip that test.
 - The GitHub hosted-CI source is exercised against the live API for this repository's own pull request
@@ -18,7 +19,7 @@
   the bound owner public key; signatures, digests and the event chain make careless tampering detectable, not
   impossible. Use a separate OS account for untrusted agents (owner decision O-01).
 - Agent-side git isolation is cooperative; server-side branch protection is the enforcement (O-02).
-- No network enforcement on Windows or macOS; Windows grandchild processes of a check can outlive a crash.
+- No network enforcement outside Linux; Windows grandchild processes of a check can outlive a crash.
 - Owner signing uses the `cryptography` library (Ed25519, D.01). The harness's own protocol (payloads, binding,
   handover) has not been reviewed by a cryptographer.
 - V2.0 is a restricted release (D.02): see `docs/RELEASE_V2_0_RESTRICTIONS.md`.
