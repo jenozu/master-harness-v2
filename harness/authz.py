@@ -21,7 +21,7 @@ import os
 import secrets
 from pathlib import Path
 
-from .util import HarnessError, Refused, canonical, iso
+from .util import HarnessError, Refused, canonical, interactive_terminal, iso
 
 KDF_ITERATIONS = 600_000
 DEFAULT_BITS = 3072
@@ -206,6 +206,8 @@ def unlock_interactive(prompt="Owner passphrase: ", path=None) -> Signer:
     argument or pipe), so an unattended agent process cannot answer it."""
     if os.environ.get("HARNESS_AGENT_ID"):
         raise Refused("an agent session may not act as the owner")
+    if not interactive_terminal():
+        raise Refused("this is an owner decision: run it yourself in an interactive terminal")
     sealed = load_sealed(path)
     try:
         passphrase = getpass.getpass(prompt)

@@ -243,3 +243,22 @@ class FileLock:
                 fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
         finally:
             self._fh.close()
+
+
+def interactive_terminal(stream=None) -> bool:
+    """Is `stream` (default stdin) a real interactive terminal? On Windows the null device reports isatty()
+    as True and getpass reads the console directly, so a console handle is required there."""
+    import sys
+    stream = stream or sys.stdin
+    try:
+        if not stream or not stream.isatty():
+            return False
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            mode = ctypes.c_ulong()
+            handle = msvcrt.get_osfhandle(stream.fileno())
+            return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+        return True
+    except (OSError, ValueError, AttributeError):
+        return False

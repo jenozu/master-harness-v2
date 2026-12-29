@@ -197,9 +197,10 @@ class CommandManifest(Case):
 
     def test_relative_and_project_path_entries_are_ignored(self):
         from harness.executor import safe_path
-        p = safe_path(os.pathsep.join(["", ".", "bin", str(self.tmp / "app" / "tools"), "/usr/bin"]),
+        keep = str(self.tmp / "system-bin")
+        p = safe_path(os.pathsep.join(["", ".", "bin", str(self.tmp / "app" / "tools"), keep]),
                       [str(self.tmp / "app")])
-        self.assertEqual(p.split(os.pathsep), ["/usr/bin"])
+        self.assertEqual(p.split(os.pathsep), [keep])
 
     def test_a_candidate_cannot_pass_by_weakening_its_verification_script(self):
         weak = "print('ok')\n"

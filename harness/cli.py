@@ -28,7 +28,8 @@ def emit(a, data, text=None):
 
 def confirm(word):
     """Owner decisions need a person at a terminal."""
-    if not sys.stdin.isatty():
+    from .util import interactive_terminal
+    if not interactive_terminal():
         raise Refused("this is an owner decision: run it yourself in an interactive terminal")
     try:
         answer = input(f"Type '{word}' to confirm: ")
@@ -40,14 +41,16 @@ def confirm(word):
 
 def owner_key():
     """Unlock the owner key at the terminal (the passphrase is never read from arguments, env or a pipe)."""
-    if not sys.stdin.isatty():
+    from .util import interactive_terminal
+    if not interactive_terminal():
         raise Refused("this is an owner decision: run it yourself in an interactive terminal")
     return authz.unlock_interactive()
 
 
 def cmd_owner(a):
     if a.action == "init":
-        if not sys.stdin.isatty():
+        from .util import interactive_terminal
+        if not interactive_terminal():
             raise Refused("run `harness owner init` yourself in an interactive terminal")
         import getpass
         first = getpass.getpass("New owner passphrase (8+ characters; it is never stored): ")
