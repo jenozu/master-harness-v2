@@ -1,0 +1,7 @@
+test_command_overrides_reach_child_and_reuse (__main__.Effective.test_command_overrides_reach_child_and_reuse) ... ok
+test_policy_v2_evidence_is_rejected_by_v3 (__main__.Effective.test_policy_v2_evidence_is_rejected_by_v3) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.853s
+
+OK
