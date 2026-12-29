@@ -1,0 +1,9 @@
+[a] check_database: [] | backup_identity: (None, None)
+[a] restore refused: backup rejected: backup has no project/owner identity (never trusted, or identity rows removed)
+[b] live owner_public: None
+[b] backup_identity project: synthetic
+[b] restore refused: backup rejected: cannot tell which owner key the backup must be bound to; restore as the owner
+----------------------------------------------------------------------
+Ran 2 tests in 0.096s
+
+OK

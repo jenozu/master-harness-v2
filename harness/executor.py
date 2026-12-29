@@ -138,9 +138,11 @@ def resolve(command, cwd, path_env=None):
 
 
 # Interpreter options that take a value (the value is not the script), and options that load extra code.
-VALUE_OPTS = {"python": {"-W", "-X", "--check-hash-based-pycs"},
+SUBCOMMANDS = {"deno": {"run", "test", "task"}, "bun": {"run", "test"}}
+VALUE_OPTS = {"python": {"-W", "-X", "--check-hash-based-pycs"}, "php": {"-d", "-c", "-z"},
               "node": {"-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions",
-                       "--env-file", "--input-type", "--title", "--max-old-space-size"},
+                       "--env-file", "--input-type", "--title", "--max-old-space-size", "--inspect-port",
+                       "--stack-size", "--redirect-warnings"},
               "ruby": {"-r", "-I"}, "perl": {"-I", "-M"}, "deno": {"--config", "--import-map"}, "bun": {"-r", "--preload"}}
 PRELOAD_OPTS = {"node": {"-r", "--require", "--import", "--loader", "--experimental-loader"},
                 "bun": {"-r", "--preload"}, "ruby": {"-r"}}
@@ -151,14 +153,23 @@ def interpreter(first):
     if first == "{python}":
         return "python"
     name = re.sub(r"\.(exe|cmd|bat)$", "", first.replace("\\", "/").rsplit("/", 1)[-1].lower())
-    name = re.sub(r"[\d.]+$", "", name) or name
-    name = {"py": "python", "pythonw": "python", "nodejs": "node"}.get(name, name)
-    return name if name in {"python", "node", "deno", "bun", "ruby", "perl", "php"} else None
+    if re.match(r"^(python|pypy|py$|pythonw)", name):
+        return "python"
+    name = re.sub(r"[\d.]+(-\w+)?$", "", name) or name
+    name = {"nodejs": "node"}.get(name, name)
+    return name if name in {"node", "deno", "bun", "ruby", "perl", "php"} else None
 
 
 def _relative(arg):
     a = arg.replace("\\", "/")
     return bool(a) and not os.path.isabs(a) and ":" not in a and ".." not in a.split("/")
+
+
+def _norm_rel(arg):
+    """'sub/../check.py' -> 'check.py'; None when it leaves the repository."""
+    import posixpath
+    a = posixpath.normpath(arg.replace("\\", "/"))
+    return None if a.startswith("..") or os.path.isabs(a) or ":" in a else a
 
 
 def script_files(command, root=None):
@@ -175,8 +186,8 @@ def script_files(command, root=None):
     first = argv[0]
     kind = interpreter(first)
     if kind is None:
-        if ("/" in first or "\\" in first) and _relative(first):
-            found.append(first)
+        if ("/" in first or "\\" in first) and _norm_rel(first):
+            found.append(_norm_rel(first))
         return sorted(set(f.replace("\\", "/") for f in found))
     i = 1
     while i < len(argv):
@@ -187,13 +198,18 @@ def script_files(command, root=None):
             break
         if arg in ("-c", "-e", "--eval", "-p", "--print"):
             break
-        if arg == "-m" and kind == "python":
-            module = argv[i + 1] if i + 1 < len(argv) else ""
-            base = module.replace(".", "/")
-            for cand in (f"{base}.py", f"{base}/__main__.py"):
+        if kind == "python" and arg.startswith("-m"):
+            module = arg[2:] or (argv[i + 1] if i + 1 < len(argv) else "")
+            parts = module.split(".")
+            cands = [f"{'/'.join(parts)}.py", f"{'/'.join(parts)}/__main__.py"]
+            cands += ["/".join(parts[:k]) + "/__init__.py" for k in range(1, len(parts) + 1)]
+            for cand in cands:
                 if root is not None and _relative(cand) and (Path(root) / cand).is_file():
                     found.append(cand)
             break
+        if arg in SUBCOMMANDS.get(kind, ()) and i == 1:
+            i += 1
+            continue
         if arg in PRELOAD_OPTS.get(kind, ()):
             if i + 1 < len(argv) and _relative(argv[i + 1]) and not argv[i + 1].startswith("-"):
                 found.append(argv[i + 1])
@@ -205,20 +221,65 @@ def script_files(command, root=None):
         if arg.startswith("-"):
             i += 1
             continue
-        if _relative(arg):  # the script, whatever its extension
-            found.append(arg)
+        rel = _norm_rel(arg)
+        if rel:  # the script, whatever its extension
+            found.append(rel)
         break
     return sorted(set(f.replace("\\", "/") for f in found))
 
 
+def is_python_script(command):
+    """`<python> [options] script.py ...` (not `-m`, not `-c`)."""
+    argv = command["argv"]
+    if interpreter(argv[0]) != "python":
+        return False
+    i = 1
+    while i < len(argv):
+        a = argv[i]
+        if a.startswith("-m") or a in ("-c", "--"):
+            return a == "--"
+        if a in VALUE_OPTS["python"]:
+            i += 2
+            continue
+        if a.startswith("-"):
+            i += 1
+            continue
+        return True
+    return False
+
+
 def python_safe_flag(command, exe):
-    """Run a Python *script* so its own folder is not searched first for imports (D4): a committed
-    `pathlib.py` beside a pinned script must not replace the stdlib module. -P needs 3.11; -I on 3.10."""
-    if not exe or os.path.normcase(os.path.realpath(exe)) != os.path.normcase(os.path.realpath(sys.executable)):
-        return []
-    if "-m" in command["argv"][1:]:
-        return []
-    return ["-P"] if sys.version_info >= (3, 11) else ["-I"]
+    """Run a Python *script* without its own folder first on sys.path (D4): a committed `pathlib.py` beside a
+    pinned script must not replace the stdlib module. On by default; `"safe_path": false` turns it off for
+    scripts that import their own siblings (Django's manage.py, runtests.py)."""
+    if not command.get("safe_path", True) or not is_python_script(command):
+        return [], {}
+    env = {"PYTHONSAFEPATH": "1"}  # honoured by any Python >= 3.11 the command runs
+    version = _python_version(exe)
+    if version is None:
+        return [], env
+    return (["-P"] if version >= (3, 11) else ["-I"]), env
+
+
+_PY_VERSIONS = {}
+
+
+def _python_version(exe):
+    """(major, minor) of a Python executable; probed once by the harness itself (not a manifest command)."""
+    if not exe:
+        return None
+    real = os.path.normcase(os.path.realpath(exe))
+    if real == os.path.normcase(os.path.realpath(sys.executable)):
+        return sys.version_info[:2]
+    if real not in _PY_VERSIONS:
+        try:
+            r = subprocess.run([exe, "-I", "-c", "import sys; print(sys.version_info[0], sys.version_info[1])"],
+                               capture_output=True, text=True, timeout=20)
+            major, minor = map(int, r.stdout.split()[:2])
+            _PY_VERSIONS[real] = (major, minor)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            _PY_VERSIONS[real] = None
+    return _PY_VERSIONS[real]
 
 
 def _normalized_sha(path):
@@ -383,7 +444,7 @@ class Executor:
             raise Refused(f"command '{command_id}' now resolves to {exe}, not the trusted {trusted_exe}")
         return exe, forbidden
 
-    def run(self, command_id, worktrees, task_id=None, exact=False, reuse=True, extra_env=None):
+    def run(self, command_id, worktrees, task_id=None, exact=False, reuse=True, extra_env=None, checkout="other"):
         """Run one manifest command. `worktrees` maps repository name -> checkout; the first is primary."""
         if command_id not in self.project.commands:
             raise Refused(f"command '{command_id}' is not in the approved manifest")
@@ -397,7 +458,7 @@ class Executor:
         checkpoints = {repo: gitops.rev(path) for repo, path in worktrees.items()}
         dirty = any(gitops.dirty_files(path) for path in worktrees.values())
         key = evidence_key(self.project, command_id, checkpoints, worktrees, exact)
-        if reuse and not dirty and not command["modifies_files"]:
+        if reuse and not dirty and not command["modifies_files"] and checkout == "verification":
             prior = self.reusable(key)
             if prior:
                 self.store.event("evidence_reused", task_id=task_id, run=prior["id"], command=command_id,
@@ -407,15 +468,15 @@ class Executor:
         while True:
             attempts += 1
             result = self._once(command_id, command, cwd, worktrees, checkpoints, dirty, key, task_id,
-                                attempts, extra_env, exe, forbidden)
+                                attempts, extra_env, exe, forbidden, checkout)
             retryable = result["status"] in (TIMEOUT, INFRA) and attempts <= command["retries"]
             if not retryable:
                 return result
 
     def _once(self, command_id, command, cwd, worktrees, checkpoints, dirty, key, task_id, attempt, extra_env,
-              exe, forbidden):
+              exe, forbidden, checkout="other"):
         started = iso()
-        record = {"argv": command["argv"], "cwd": command["cwd"], "attempt": attempt,
+        record = {"argv": command["argv"], "cwd": command["cwd"], "attempt": attempt, "checkout": checkout,
                   "definition": definition_hash(command), "platform": platform.platform(),
                   "python": platform.python_version(), "executable": exe}
         with self.store.tx() as c:
@@ -449,7 +510,10 @@ class Executor:
             elif not command["network"] and mode == "required" and not prefix:
                 reason = "network isolation is required by policy but is not available on this machine"
             else:
-                status, code, reason = self._spawn([*(prefix or []), exe, *python_safe_flag(command, exe),
+                flags, safe_env = python_safe_flag(command, exe)
+                env.update(safe_env)
+                record["safe_path"] = bool(safe_env)
+                status, code, reason = self._spawn([*(prefix or []), exe, *flags,
                                                     *command["argv"][1:]], cwd, env,
                                                    command, out, err, secrets, run_id, record)
         except KeyboardInterrupt:
@@ -529,6 +593,8 @@ class Executor:
         """The newest clean PASSED run with this key whose logs and digest are still intact."""
         for row in self.store.all("SELECT * FROM runs WHERE key=? AND status='PASSED' AND dirty=0 "
                                   "ORDER BY id DESC", key):
+            if json.loads(row["record"]).get("checkout") != "verification":
+                continue  # NEW-4: only runs in a clean harness checkout of the commit can stand in for a check
             if self.untampered(row) and self.logs_intact(row):
                 row["record"] = json.loads(row["record"])
                 return row

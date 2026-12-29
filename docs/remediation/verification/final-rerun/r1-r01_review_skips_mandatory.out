@@ -1,0 +1,16 @@
+required_checks for t1 (tier 4): ['gate']
+after handoff: AWAITING_VERIFICATION checks_passed= 0
+======================================================================
+ERROR: test (__main__.R.test)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/repro2/r01_review_skips_mandatory.py", line 14, in test
+    c = h.claim("t1", "reviewer-x")
+  File "/home/claude/master-harness-v2/harness/core.py", line 241, in claim
+    raise Refused(f"task {tid}: deterministic checks have not passed yet")
+harness.util.Refused: task t1: deterministic checks have not passed yet
+
+----------------------------------------------------------------------
+Ran 1 test in 0.080s
+
+FAILED (errors=1)

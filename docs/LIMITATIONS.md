@@ -35,6 +35,8 @@
 - A candidate that changes protected files (`.harness/**`, `.github/**`, pinned scripts) waits for a signed
   `protected-change` approval.
 - Removing a task that has a live claim leaves it until the claim ends.
+- Each verification creates a fresh checkout under `<project>.worktrees/<id>/_verify/`; like task worktrees,
+  they are never deleted by the harness (remove them with `git worktree remove` when you no longer need them).
 - Stale claims, quarantined worktrees and finished worktrees accumulate until you recover, resolve or remove
   them; the harness never deletes work.
 - SCRIPT task failures block immediately (no retry); use `task retry`.

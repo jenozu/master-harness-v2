@@ -1,0 +1,25 @@
+[a] ignored_files seen: [] dirty: []
+[a] state: READY | note: run-000001 chk: FAILED exit 1, expected [0]
+--- stdout (last 1 lines; full: /tmp/hv2-iw09stg_/app/.harness/runs/run-000001/stdout.log) ---
+check faile
+[a] clean checkout of accepted head: (1, 'check failed: src/.cache/needed.txt')
+[b] ignored_files seen: [] dirty: []
+[b] state: READY | note: run-000001 ut: FAILED exit 1, expected [0]
+--- stderr (last 20 lines; full: /tmp/hv2-3s7kiblr/app/.harness/runs/run-000001/stderr.log) ---
+.E
+========
+[b] clean checkout of accepted head: (1, '", line 2, in <module>\n    import helper\nModuleNotFoundError: No module named \'helper\'\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.000s\n\nFAILED (errors=1)')
+[c --assume-unchanged] dirty: [] ignored: []
+[c --assume-unchanged] state: READY | note: run-000001 chk: FAILED exit 1, expected [0]
+--- stdout (last 1 lines; full: /tmp/hv2-ru8uspq4/app/.harness/runs/run-000001/stdout.log) ---
+check faile
+[c --assume-unchanged] clean checkout of accepted head: (1, 'check failed: src/data.txt')
+[c --skip-worktree] dirty: [] ignored: []
+[c --skip-worktree] state: READY | note: run-000001 chk: FAILED exit 1, expected [0]
+--- stdout (last 1 lines; full: /tmp/hv2-kxnsli8t/app/.harness/runs/run-000001/stdout.log) ---
+check faile
+[c --skip-worktree] clean checkout of accepted head: (1, 'check failed: src/data.txt')
+----------------------------------------------------------------------
+Ran 4 tests in 0.894s
+
+OK

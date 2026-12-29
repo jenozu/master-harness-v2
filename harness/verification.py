@@ -19,7 +19,7 @@ class EvidenceValidator:
     def __init__(self, harness):
         self.h = harness
 
-    def problems(self, run, task_id, checkpoints, command_id=None, trees=None, exact=False):
+    def problems(self, run, task_id, checkpoints, command_id=None, trees=None, exact=False, require_clean=True):
         """Why one run cannot serve as evidence for `checkpoints` (empty list: it can). With `trees`, a run from
         another commit still counts when its evidence key equals the key for `checkpoints` (inputs-scoped
         reuse); without them the commit must match exactly."""
@@ -48,6 +48,8 @@ class EvidenceValidator:
             out.append(f"run-{run['id']:06d} ran on {repo}@{str(recorded.get(repo))[:12]}, "
                        f"not {checkpoints[repo][:12]}")
         record = json.loads(run["record"]) if isinstance(run["record"], str) else run["record"]
+        if require_clean and record.get("checkout") != "verification":
+            out.append(f"run-{run['id']:06d} did not run in a clean harness checkout of the commit")
         command = self.h.project.commands.get(run["command_id"])
         from .executor import definition_hash
         if command is None or record.get("definition") != definition_hash(command):
@@ -107,11 +109,9 @@ def revalidate(h, tid):
     checkpoints = json.loads(v["checkpoints"])
     try:
         trees = h.checkpoints_for(tid, create=False)
-        heads, dirty = snapshot(trees, h.project.security.get("allowed_ignored", []))
+        heads, _ = snapshot(trees)  # uncommitted or ignored files after verification do not change the commit
     except HarnessError as e:
         return out + [f"cannot inspect the candidate worktree: {e}"]
-    if dirty:
-        out.append(f"candidate worktree has uncommitted changes: {dirty}")
     for repo, sha in checkpoints.items():
         if heads.get(repo) != sha:
             out.append(f"{repo} moved from {sha[:12]} to {str(heads.get(repo))[:12]} after verification")

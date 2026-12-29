@@ -1,0 +1,8 @@
+t1: AWAITING_VERIFICATION
+verify t2 attempt 1 -> PASSED | state COMPLETED | note 
+runs: [{'id': 1, 'task_id': 't2', 'status': 'PASSED'}]
+scheduler outcome: complete []
+----------------------------------------------------------------------
+Ran 1 test in 0.302s
+
+OK

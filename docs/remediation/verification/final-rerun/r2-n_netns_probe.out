@@ -1,0 +1,21 @@
+run: PASSED network_enforced: True
+/tmp/r2b/n_netns_probe.py:28: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/hv2-n7x1pi55/app/.harness/runs/run-000001/stdout.log' mode='r' encoding='utf-8'>
+  print(open(h.project.dir / r["record"]["stdout"]["path"]).read().strip())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+caps: 000001ffffffffff 000001ffffffffff 0000000000000000
+unix: host service got: hello from netns
+tcp host loopback failed: [Errno 111] Connection refused
+/tmp/r2b/n_netns_probe.py:29: ResourceWarning: unclosed file <_io.TextIOWrapper name='/proc/self/status' mode='r' encoding='utf-8'>
+  print("host shell caps for comparison:", [l.split()[1] for l in open('/proc/self/status') if l.startswith('CapEff')])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+host shell caps for comparison: ['000001fffeffffff']
+/usr/local/lib/python3.13/unittest/case.py:606: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=0, laddr=('127.0.0.1', 49841)>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/local/lib/python3.13/unittest/case.py:606: ResourceWarning: unclosed <socket.socket fd=3, family=1, type=1, proto=0, laddr=/tmp/hv2-n7x1pi55/svc.sock>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+----------------------------------------------------------------------
+Ran 1 test in 0.146s
+
+OK

@@ -1,0 +1,9 @@
+plain python ['tools/check_all.py'] -> 0 helper ok
+plain python ['runtests.py'] -> 0 pkg 1
+verify -> FAILED | state: READY
+  tools FAILED | ModuleNotFoundError: No module named 'helper'
+  root FAILED | ModuleNotFoundError: No module named 'mypkg'
+----------------------------------------------------------------------
+Ran 1 test in 0.315s
+
+OK

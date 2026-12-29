@@ -1,0 +1,13 @@
+run: PASSED network_enforced: True
+  print("stdout:", open(h.project.dir / r["record"]["stdout"]["path"]).read().strip())
+stdout: send-pack 0 ing anyway with push
+To ../remote.git
+ * [new branch]      HEAD -> via-send-pack
+push mirror 0 To /tmp/hv2-e0zkzav5/remote.git
+ * [new branch]      HEAD -> via-pushurl
+via-send-pack in remote: True
+via-pushurl in remote: True
+----------------------------------------------------------------------
+Ran 1 test in 0.232s
+
+OK

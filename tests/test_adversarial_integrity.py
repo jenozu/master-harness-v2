@@ -69,9 +69,10 @@ class Evidence(Case):
 
     def test_tampered_log_is_not_reused(self):
         h = self.project([{"id": "S", "phase": "1", "type": "SCRIPT", "verify": ["a"]}], {"a": command("README.md")})
-        first = h.run_checks(["a"], {"main": self.root})[0]
+        first = h.run_checks(["a"], {"main": self.root}, checkout="verification")[0]
+        self.assertTrue(h.run_checks(["a"], {"main": self.root}, checkout="verification")[0]["reused"])
         (h.project.dir / first["record"]["stdout"]["path"]).write_text("forged\n")
-        second = h.run_checks(["a"], {"main": self.root})[0]
+        second = h.run_checks(["a"], {"main": self.root}, checkout="verification")[0]
         self.assertFalse(second["reused"])
         self.assertNotEqual(second["id"], first["id"])
 

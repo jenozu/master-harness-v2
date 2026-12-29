@@ -1,0 +1,24 @@
+[D3 sub/../check.py] argv=['{python}', 'sub/../check.py', 'README.md'] pins=[] safe_flag=['-P']
+[D3 sub/../check.py] verify=PASSED state=COMPLETED approvals=[] note=''
+[D3 -m pkg.chk (pkg/__init__.py)] argv=['{python}', '-m', 'pkg.chk', 'README.md'] pins=['pkg/chk.py'] safe_flag=[]
+[D3 -m pkg.chk (pkg/__init__.py)] verify=PASSED state=COMPLETED approvals=[] note=''
+[D3 table] ['{python}', 'sub/../check.py']               script_files=[] config_problems=[]
+[D3 table] ['{python}', '-m', 'pkg.chk']                 script_files=[] config_problems=[]
+[D3 table] ['pypy3', 'check.py']                         script_files=[] config_problems=[]
+[D3 table] ['php', '-d', 'x=1', 't.php']                 script_files=['x=1'] config_problems=[]
+[D3 table] ['deno', 'run', 't.ts']                       script_files=['run'] config_problems=[]
+[D3 table] ['bun', 'run', 't.js']                        script_files=['run'] config_problems=[]
+[D3 table] ['bun', 'test']                               script_files=['test'] config_problems=[]
+[D3 table] ['node', '--test', 't.js']                    script_files=['t.js'] config_problems=[]
+[D3 table] ['{python}', '-Xdev', 'check.py']             script_files=['check.py'] config_problems=[]
+[D3 table] ['python3-dbg', 'check.py']                   script_files=[] config_problems=[]
+[D3 table] ['ruby', '-Ilib', 't.rb']                     script_files=['t.rb'] config_problems=[]
+[D3 table] ['node', '--inspect-port', '9229', 't.js']    script_files=['9229'] config_problems=[]
+[D4 -m chk_mod + pathlib.py] argv=['{python}', '-m', 'chk_mod', 'README.md'] pins=['chk_mod.py'] safe_flag=[]
+[D4 -m chk_mod + pathlib.py] verify=PASSED state=COMPLETED approvals=[] note=''
+[D4 check.py README.md -m] argv=['{python}', 'check.py', 'README.md', '-m'] pins=['check.py'] safe_flag=[]
+[D4 check.py README.md -m] verify=PASSED state=COMPLETED approvals=[] note=''
+----------------------------------------------------------------------
+Ran 5 tests in 0.653s
+
+OK

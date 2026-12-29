@@ -91,13 +91,30 @@ def common_dir(repo):
     return path if path.is_absolute() else (Path(repo) / path).resolve()
 
 
-def ensure_worktree(repo, path, branch, base, expected_heads=None):
+def ensure_worktree(repo, path, branch, base, expected_heads=None, fresh_only=False, exact=False):
     """Serialised across threads *and* processes: concurrent `git worktree add` races inside one repository."""
     with _WORKTREES, FileLock(common_dir(repo) / "harness-worktree.lock"):
-        return _ensure_worktree(repo, path, branch, base, expected_heads)
+        return _ensure_worktree(repo, path, branch, base, expected_heads, fresh_only, exact)
 
 
-def _ensure_worktree(repo, path, branch, base, expected_heads=None):
+def verification_checkout(repo, head, root):
+    """A new, harness-owned, detached checkout of exactly `head` for running checks (round-2 D2/NEW-2/NEW-4).
+    Nothing an agent left in its own worktree (ignored files, index flags such as assume-unchanged or
+    skip-worktree, untracked data) can be seen by the checks. Never reused; never deleted by the harness."""
+    root = Path(root)
+    with _WORKTREES, FileLock(common_dir(repo) / "harness-worktree.lock"):
+        n = 1
+        while (root / f"{head[:12]}-{n}").exists():
+            n += 1
+        path = root / f"{head[:12]}-{n}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        git(repo, "worktree", "add", "--detach", str(path), head)
+    if rev(path) != head:
+        raise HarnessError(f"verification checkout {path} is not at {head}")
+    return path
+
+
+def _ensure_worktree(repo, path, branch, base, expected_heads=None, fresh_only=False, exact=False):
     """Create (or reuse, preserving its contents) an isolated worktree on `branch`.
 
     A reused worktree must be on the reserved branch and, when `expected_heads` is given, at one of those
@@ -109,7 +126,7 @@ def _ensure_worktree(repo, path, branch, base, expected_heads=None):
             raise WorktreeQuarantined(f"{path} is on {current}, expected {branch}; not touching it")
         if expected_heads:
             head = rev(path)
-            if head not in expected_heads and not any(is_ancestor(path, h, head) for h in expected_heads):
+            if head not in expected_heads and (exact or not any(is_ancestor(path, h, head) for h in expected_heads)):
                 raise WorktreeQuarantined(f"{path} is at {head[:12]}, which is not the reserved checkpoint "
                                           f"or a descendant of it; kept untouched for inspection")
         return path
@@ -119,6 +136,16 @@ def _ensure_worktree(repo, path, branch, base, expected_heads=None):
     git(repo, "worktree", "prune")
     exists = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False).returncode == 0
     if exists:
+        # NEW-1: a reserved branch that exists before its worktree was made by someone else unless the harness
+        # recorded where it should be. It never seeds a task's base.
+        head = rev(repo, f"refs/heads/{branch}")
+        if fresh_only:
+            raise WorktreeQuarantined(f"branch {branch} already exists (at {head[:12]}) but the harness never "
+                                      "created it; not adopted")
+        if expected_heads and head not in expected_heads and (
+                exact or not any(is_ancestor(repo, h, head) for h in expected_heads)):
+            raise WorktreeQuarantined(f"branch {branch} is at {head[:12]}, not the reserved checkpoint or a "
+                                      "descendant of it; not adopted")
         git(repo, "worktree", "add", str(path), branch)
     else:
         git(repo, "worktree", "add", "-b", branch, str(path), base)

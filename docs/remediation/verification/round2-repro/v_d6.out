@@ -1,0 +1,13 @@
+[a] check_database: [] | backup_identity: (None, None)
+[a] restore ACCEPTED
+[a] bound owner after restore: None | INTRUDER: False
+[a] INTRUDER trust of this project accepted; trusted=True, bound now INTRUDER=True
+[b] live owner_public: None
+[b] backup_identity project: synthetic
+[b] restore ACCEPTED
+[b] bound owner after restore is INTRUDER: True
+[b] OWNER trust refused: this project is bound to owner key f8eaa27a9e77ebb3c2275be88a244200; the unlocked key is e61f5c93ac08265b780595578b49297
+----------------------------------------------------------------------
+Ran 2 tests in 0.116s
+
+OK

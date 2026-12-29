@@ -1,0 +1,7 @@
+harness python: 3.13.18 | command interpreter: python3.10 -> /root/.local/bin/python3.10
+pins: ['check.py'] safe_flag: (['-I'], {'PYTHONSAFEPATH': '1'})
+verify: FAILED state: READY
+----------------------------------------------------------------------
+Ran 1 test in 0.231s
+
+OK

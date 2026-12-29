@@ -301,7 +301,8 @@ class Harness:
         baseline = gitops.rev(repo, self.project.repos[spec["repository"]]["baseline"])
         expected = task["head_sha"] if claim["role"] == "reviewer" else None
         path = gitops.ensure_worktree(repo, claim["worktree"], claim["branch"], task["base_sha"] or baseline,
-                                      expected_heads=self._acceptable_heads(task, claim))
+                                      expected_heads=self._acceptable_heads(task, claim),
+                                      fresh_only=task["base_sha"] is None)
         if expected and gitops.rev(path) != expected:
             raise HarnessError(f"review worktree is at {gitops.rev(path)[:12]}, not the candidate {expected[:12]}")
         base = task["base_sha"]
@@ -500,15 +501,18 @@ class Harness:
         try:
             try:
                 claim = self._validate(body)
-            except (TypeError, ValueError, KeyError, AttributeError) as e:
-                raise Refused(f"malformed handoff: {type(e).__name__}: {e}")
+            except Refused:
+                raise
+            except Exception as e:  # noqa: BLE001 - any malformed input is a recorded rejection, never a crash
+                raise Refused(f"malformed handoff: {type(e).__name__}: {str(e)[:200]}")
         except Refused as e:
             with self.store.tx() as c:
                 c.execute("INSERT INTO handoffs(task_id,generation,agent_id,accepted,reason,body,created) "
-                          "VALUES(?,?,?,0,?,?,?)", (tid, _int(body.get("assignment_generation")), agent, str(e),
-                                                    canonical(redact_obj(body)), iso()))
+                          "VALUES(?,?,?,0,?,?,?)", (tid, _int(body.get("assignment_generation")), agent,
+                                                    redact_obj(str(e))[:4000], _safe_canonical(body), iso()))
                 self.store.event("handoff_rejected", agent or "unknown", tid, reason=str(e))
             raise
+        body = redact_obj(body)  # D8: notes, events and approval reasons derive from it
         with self.store.tx() as c:
             claim = self._claim_for(tid, agent, body["assignment_generation"])  # re-check under the lock
             c.execute("INSERT INTO handoffs(task_id,generation,agent_id,accepted,reason,body,created) "
@@ -565,8 +569,7 @@ class Harness:
                  if not isinstance(body[k], t) or (t is int and isinstance(body[k], bool))]
         if wrong:
             raise Refused(f"handoff field(s) have the wrong type: {', '.join(wrong)}")
-        for k in ("changed_files", "evidence_ids", "blockers", "tests_executed", "required_human_decisions",
-                  "contracts_changed", "recommended_next_tasks", "dependencies"):
+        for k in [f for f, t in HANDOFF_FIELDS.items() if t is list]:
             if not all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in body[k]):
                 raise Refused(f"handoff field {k} must be a list of strings")
         if body["schema_version"] != 1:
@@ -593,6 +596,13 @@ class Harness:
             raise Refused(f"status must be one of {allowed_status}")
         if review and body.get("verdict") not in ("approve", "reject"):
             raise Refused("review handoff needs verdict 'approve' or 'reject'")
+        if review and not (isinstance(body.get("findings", []), list) and
+                           all(isinstance(f, str) for f in body.get("findings", []))):
+            raise Refused("review findings must be a list of strings")
+        if claim["role"] == "reviewer" and body["verdict"] == "approve":
+            prior = verification.latest(self, tid)
+            if not (prior and prior["verdict"] == "PASSED" and prior["head_sha"] == task["head_sha"]):
+                raise Refused(f"task {tid}: no passing deterministic verification at the reviewed head")
         for key in ("base_sha", "head_sha"):
             if gitops.git(work, "cat-file", "-e", f"{body[key]}^{{commit}}", check=False).returncode:
                 raise Refused(f"{key} is not a commit in the repository")
@@ -634,7 +644,7 @@ class Harness:
             run = self.store.one("SELECT * FROM runs WHERE id=?", int(digits)) if digits.isdigit() else None
             if not run or run["task_id"] != tid:
                 raise Refused(f"evidence {ev} does not exist for this task")
-            problems = validator.problems(run, tid, {claim["repository"]: head})
+            problems = validator.problems(run, tid, {claim["repository"]: head}, require_clean=False)
             if problems:
                 raise Refused(f"evidence {ev} is not valid at head_sha: {'; '.join(problems)}")
         return claim
@@ -664,8 +674,11 @@ class Harness:
                     raise HarnessError(f"integration worktree for {repo} is missing")
                 trees[repo] = path
                 continue
+            recorded = self.store.get_meta(key)
             gitops.ensure_worktree(source, path, f"harness/{self.project.id}/{tid}@{repo}",
-                                   gitops.rev(source, self.project.repos[repo]["baseline"]))
+                                   gitops.rev(source, self.project.repos[repo]["baseline"]),
+                                   expected_heads={recorded} if recorded else None, fresh_only=recorded is None,
+                                   exact=True)
             for dep, dep_repo, head in self.predecessors(tid):
                 if dep_repo == repo:
                     conflicts = gitops.merge_into(path, head)
@@ -675,12 +688,12 @@ class Harness:
             trees[repo] = path
         return trees
 
-    def run_checks(self, command_ids, worktrees, task_id=None, exact=False, reuse=True):
+    def run_checks(self, command_ids, worktrees, task_id=None, exact=False, reuse=True, checkout="other"):
         results = []
         for cid in command_ids:
             command = self.project.commands[cid]
             try:
-                r = self.executor.run(cid, worktrees, task_id, exact=exact, reuse=reuse)
+                r = self.executor.run(cid, worktrees, task_id, exact=exact, reuse=reuse, checkout=checkout)
             except Refused as e:
                 r = {"status": "SKIPPED", "id": None, "record": {"reason": str(e)}, "reused": False}
             results.append({**r, "command_id": cid, "mandatory": command["mandatory"]})
@@ -725,17 +738,25 @@ class Harness:
         trust_before = self.project.trust_hash()
         try:
             trees = self.checkpoints_for(tid)
-            before, dirty = verification.snapshot(trees, self.project.security.get("allowed_ignored", []))
+            before, dirty = verification.snapshot(trees)
             if before[spec["repository"]] != task["head_sha"]:
                 raise HarnessError(f"worktree moved to {before[spec['repository']][:12]} after the handoff")
             if dirty:
                 raise HarnessError(f"candidate has uncommitted changes: {dirty}")
-            problems, contract_state = contracts.check(self.project, trees)
+            # Checks run in fresh, harness-owned checkouts of exactly these commits: nothing an agent left in
+            # its worktree (ignored files, index flags, untracked data) is visible to them.
+            vroot = self.project.root.parent / f"{self.project.root.name}.worktrees" / self.project.id / "_verify" / tid
+            vtrees = {repo: gitops.verification_checkout(self.project.repo_path(repo), head, vroot / repo)
+                      for repo, head in before.items()}
+            problems, contract_state = contracts.check(self.project, vtrees)
             if problems:
                 raise HarnessError("contract incompatibility: " + "; ".join(problems))
-            commands = self.required_checks(tid, spec, trees)
-            results = self.run_checks(commands, trees, tid, exact=spec["tier"] >= 4)
+            commands = self.required_checks(tid, spec, vtrees)
+            results = self.run_checks(commands, vtrees, tid, exact=spec["tier"] >= 4, checkout="verification")
             after, dirty_after = verification.snapshot(trees)
+            vafter, _ = verification.snapshot(vtrees)
+            if vafter != before:
+                after = {r: (vafter[r] if vafter[r] != before[r] else after.get(r)) for r in before}
         except HarnessError as e:
             move(self.store, tid, "BLOCKED", note=str(e))
             return "BLOCKED"
@@ -989,6 +1010,13 @@ class Harness:
 
     def write_template(self, tid, path):
         write_json(path, self.template(tid))
+
+
+def _safe_canonical(body):
+    try:
+        return canonical(redact_obj(body))
+    except (RecursionError, TypeError, ValueError):
+        return '"<handoff could not be stored: malformed>"'
 
 
 def _int(value):

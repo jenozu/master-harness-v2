@@ -12,7 +12,7 @@ You are reassessing Candidate A after remediation. Do not rely on the implemente
 
 ## Re-run
 ```
-python -m unittest discover -s tests -v          # 106 tests; Python 3.10+; stdlib only
+python -m unittest discover -s tests -v          # 131 tests; Python 3.10+; stdlib only
 python examples/demo/run_demo.py                  # end-to-end synthetic project
 ```
 Self-hosting check (uses a throwaway key; it is not an owner approval):

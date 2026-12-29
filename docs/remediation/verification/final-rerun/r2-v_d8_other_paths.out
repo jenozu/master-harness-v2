@@ -1,0 +1,7 @@
+[a] refused: evidence ghp_A1b2C3d4E5f6G7h8I9j0A1b2C3d4E5f6G7h8I9j0 does n ...
+[a] token in db dump: False | where: []
+[b] stored note tail: 'xxxxxxxxxxxxxxxxxxx [REDACTED]' | token prefix 'ghp_A1b2C3d4E5f6G7h' stored: False
+----------------------------------------------------------------------
+Ran 2 tests in 0.133s
+
+OK

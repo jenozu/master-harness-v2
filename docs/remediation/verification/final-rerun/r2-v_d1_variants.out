@@ -1,0 +1,7 @@
+[a] tier-4 review, failing mandatory gate -> state RUNNING | runs: [('gate', 'FAILED')]
+[b] after checks: AWAITING_VERIFICATION checks_passed 1
+[b] after review: COMPLETED
+----------------------------------------------------------------------
+Ran 2 tests in 0.392s
+
+OK

@@ -1,0 +1,13 @@
+run: PASSED network_enforced: True
+  print(open(h.project.dir / r["record"]["stdout"]["path"]).read().strip())
+caps: 000001ffffffffff 000001ffffffffff 000001ffffffffff
+unix: host service got: hello from netns
+tcp host loopback failed: [Errno 111] Connection refused
+  print("host shell caps for comparison:", [l.split()[1] for l in open('/proc/self/status') if l.startswith('CapEff')])
+host shell caps for comparison: ['000001fffeffffff']
+  if method() is not None:
+  if method() is not None:
+----------------------------------------------------------------------
+Ran 1 test in 0.125s
+
+OK

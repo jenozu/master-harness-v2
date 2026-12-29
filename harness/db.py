@@ -290,18 +290,24 @@ def backup_identity(path):
 
 
 def restore(store, backup, project_id=None, owner_public=None):
-    """Replace the live database with a validated backup of the same project and owner key (D6).
+    """Replace the live database with a validated backup (D6). The backup must name this project and be bound
+    to the expected owner key: the live database's key or, when the live database has none yet, the key of
+    the owner performing the restore (`owner_public`). A backup without an identity is refused.
     The current file is kept beside it first."""
     problems = check_database(backup)
-    if project_id is None:  # default: the identity of the database being replaced
-        current = store.get_meta("trust_record") or {}
-        project_id = (current.get("record") or {}).get("project")
-        owner_public = owner_public or store.get_meta("owner_public")
-    if not problems and project_id is not None:
+    current = store.get_meta("trust_record") or {}
+    project_id = project_id or (current.get("record") or {}).get("project")
+    expected_owner = store.get_meta("owner_public") or owner_public
+    if not problems:
         their_project, their_owner = backup_identity(backup)
-        if their_project not in (None, project_id):
+        if not their_project or not their_owner:
+            problems.append("backup has no project/owner identity (never trusted, or identity rows removed)")
+        elif project_id is None or their_project != project_id:
             problems.append(f"backup belongs to project {their_project!r}, not {project_id!r}")
-        if owner_public and their_owner and their_owner != owner_public:
+        elif expected_owner is None:
+            problems.append("cannot tell which owner key the backup must be bound to; restore as the owner")
+        elif {"n": str(their_owner.get("n")), "e": their_owner.get("e")} != \
+                {"n": str(expected_owner.get("n")), "e": expected_owner.get("e")}:
             problems.append("backup is bound to a different owner key")
     if problems:
         raise HarnessError("backup rejected: " + "; ".join(problems))

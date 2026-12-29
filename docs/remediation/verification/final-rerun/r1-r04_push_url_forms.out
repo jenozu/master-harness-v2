@@ -1,0 +1,7 @@
+'/tmp/pushtest/bare.git'                 exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+'../bare.git'                            exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+'file:///tmp/pushtest/bare.git'          exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+'sub/../../bare.git'                     exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+'FILE:///tmp/pushtest/bare.git'          exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+'File:///tmp/pushtest/bare.git'          exit=128 branch_created_in_bare=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+remote origin=sub/../../bare.git exit=128 branch_created_in_bare=False

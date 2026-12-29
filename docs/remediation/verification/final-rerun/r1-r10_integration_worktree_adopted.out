@@ -1,0 +1,18 @@
+/tmp/repro2/r10_integration_worktree_adopted.py:10: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/claude/master-harness-v2/tests/support.py' mode='r' encoding='utf-8'>
+  init_repo(api, {"server.txt": "BUG\n", "check.py": open("/home/claude/master-harness-v2/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+api baseline: f8c8cd2c5f42  planted integration head: 2cb6b47d69db
+verify: BLOCKED state: BLOCKED
+======================================================================
+ERROR: test (__main__.R.test)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/repro2/r10_integration_worktree_adopted.py", line 22, in test
+    print("verified checkpoints:", v["checkpoints"])
+                                   ~^^^^^^^^^^^^^^^
+TypeError: 'NoneType' object is not subscriptable
+
+----------------------------------------------------------------------
+Ran 1 test in 0.109s
+
+FAILED (errors=1)

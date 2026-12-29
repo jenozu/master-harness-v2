@@ -4,9 +4,9 @@
 hosted results and their exact SHAs are in `docs/remediation/HOSTED_CI.md`, independent verification in
 `docs/remediation/INDEPENDENT_VERIFICATION.md`.
 
-Run: `python -m unittest discover -s tests` (106 tests after remediation; locally on Linux with Python 3.13 and
+Run: `python -m unittest discover -s tests` (131 tests after remediation; locally on Linux with Python 3.13 and
 3.10: all pass). The harness also verifies itself: the repository's own `.harness/` tier-4 `REGRESSION` task
-ran under the harness at `a4876f7` (106/106, network namespace enforced, verification PASSED at that exact
+ran under the harness at `a4876f7` (106/106 at that commit, network namespace enforced, verification PASSED at that exact
 commit).
 
 V = passes its test · P = partly demonstrated · U = not verified

@@ -1,0 +1,6 @@
+submit: Refused task t1: no passing deterministic verification at the reviewed head
+state: VERIFYING | live claim: True | claims: [('agent', 'completed'), ('reviewer', 'active')] | accepted handoffs: 1 | rejected handoffs: 0
+----------------------------------------------------------------------
+Ran 1 test in 0.274s
+
+OK

@@ -1,0 +1,17 @@
+project A owner: 2642107d9ebbb6c6cb1c08a91e22f74e == OWNER True
+check_database(foreign backup): []
+======================================================================
+ERROR: test (__main__.R.test)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/repro2/r06_restore_foreign_backup.py", line 21, in test
+    dbmod.restore(h.store, bk)          # what cmd_restore does after owner_key()
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/claude/master-harness-v2/harness/db.py", line 313, in restore
+    raise HarnessError("backup rejected: " + "; ".join(problems))
+harness.util.HarnessError: backup rejected: backup belongs to project 'evil', not 'synthetic'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.047s
+
+FAILED (errors=1)

@@ -1,0 +1,15 @@
+run: PASSED network_enforced: True
+/tmp/r2b/v_d5_end_to_end.py:20: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/hv2-o1uel4hx/app/.harness/runs/run-000001/stdout.log' mode='r' encoding='utf-8'>
+  print("stdout:", open(h.project.dir / r["record"]["stdout"]["path"]).read().strip())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+stdout: send-pack 0 ing anyway with push
+To ../remote.git
+ * [new branch]      HEAD -> via-send-pack
+push mirror 0 To /tmp/hv2-o1uel4hx/remote.git
+ * [new branch]      HEAD -> via-pushurl
+via-send-pack in remote: True
+via-pushurl in remote: True
+----------------------------------------------------------------------
+Ran 1 test in 0.204s
+
+OK

@@ -409,8 +409,8 @@ def cmd_restore(a, h):
     problems = check_database(a.file)
     if problems:
         raise Refused("backup rejected: " + "; ".join(problems))
-    owner_key()
-    kept = restore(h.store, a.file, h.project.id, h.store.get_meta("owner_public"))
+    signer = owner_key()
+    kept = restore(h.store, a.file, h.project.id, {"n": str(signer.public["n"]), "e": signer.public["e"]})
     print(f"restored {a.file}; previous database kept at {kept}. Run `harness reconcile`.")
 
 

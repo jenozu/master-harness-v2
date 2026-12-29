@@ -1,0 +1,7 @@
+[a] state: COMPLETED | base_sha == planted: True | approvals: [] | accepted head contains: ['.github/workflows/ci.yml', 'src/backdoor.py'] | quarantine rows: 0
+[b] baseline README: BUG | state: COMPLETED | verified head == planted: True
+[c] api baseline server.txt: BUG | state: COMPLETED | verified api checkpoint == planted: True
+----------------------------------------------------------------------
+Ran 3 tests in 0.725s
+
+OK

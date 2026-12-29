@@ -1,0 +1,8 @@
+[a] after checks: AWAITING_VERIFICATION checks_passed 1
+[a] Refused escaped submit: review findings must be a list of strings | rejections recorded: 1 | claim still active: True | state: VERIFYING
+[b] json.loads accepts depth 3000
+[b] Refused escaped submit | rejections recorded: 1 | state: RUNNING
+----------------------------------------------------------------------
+Ran 2 tests in 0.276s
+
+OK

@@ -38,7 +38,7 @@ COMMAND_DEFAULTS = {
     "outputs": [], "inputs": [], "pinned_files": [], "retries": 0, "infra_exit_codes": [],
     "tier": 1, "mandatory": True, "platforms": [], "scope": "task-worktree", "repository": "",
     # Remediation additions (spec section 9; resource_class adopted from Candidate B's CommandSpec).
-    "resource_class": "local", "verification_method": "exit_code", "pin_scripts": True,
+    "resource_class": "local", "verification_method": "exit_code", "pin_scripts": True, "safe_path": True,
 }
 RESOURCE_CLASSES = ("local", "cpu-heavy", "memory-heavy", "exclusive", "network", "browser", "database")
 

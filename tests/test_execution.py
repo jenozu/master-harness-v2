@@ -89,8 +89,8 @@ class Execution(Case):
 
     def test_reuse_only_while_inputs_match_and_logs_are_intact(self):
         h = self.setup_project()
-        first = h.executor.run("good", self.trees())
-        second = h.executor.run("good", self.trees())
+        first = h.executor.run("good", self.trees(), checkout="verification")
+        second = h.executor.run("good", self.trees(), checkout="verification")
         self.assertTrue(second["reused"])
         self.assertEqual(second["id"], first["id"])
 
@@ -100,18 +100,18 @@ class Execution(Case):
             gitops.git(self.root, *gitops.IDENTITY, "commit", "-qm", name)
 
         commit("unrelated.txt", "x")
-        reuse = h.executor.run("good", self.trees())
+        reuse = h.executor.run("good", self.trees(), checkout="verification")
         self.assertTrue(reuse["reused"])
         self.assertEqual(reuse["applied_to"]["main"], gitops.rev(self.root))
         # exact-checkpoint acceptance never borrows another commit's result
-        self.assertFalse(h.executor.run("good", self.trees(), exact=True)["reused"])
+        self.assertFalse(h.executor.run("good", self.trees(), exact=True, checkout="verification")["reused"])
         commit("requirements.txt", "dep==1\n")
-        self.assertFalse(h.executor.run("good", self.trees())["reused"], "lockfile change invalidates")
+        self.assertFalse(h.executor.run("good", self.trees(), checkout="verification")["reused"], "lockfile change invalidates")
         commit("README.md", "changed\n")
-        changed = h.executor.run("good", self.trees())
+        changed = h.executor.run("good", self.trees(), checkout="verification")
         self.assertFalse(changed["reused"])
         (h.project.dir / changed["record"]["stdout"]["path"]).write_text("tampered")
-        self.assertFalse(h.executor.run("good", self.trees())["reused"])
+        self.assertFalse(h.executor.run("good", self.trees(), checkout="verification")["reused"])
 
     def test_dirty_tree_is_never_reused_or_attributed_cleanly(self):
         h = self.setup_project()

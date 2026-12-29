@@ -47,3 +47,36 @@ The harness verified its own repository: `.harness/` tier-4 `REGRESSION` task ru
 key; not an owner approval). Earlier self-hosted runs found two defects that are fixed: harness commits and
 commands could use the owner's git signing key (`f614b82`), and `network: false` disabled the loopback
 (`a4876f7`).
+
+### Round 2 results (verifier at `4161dc9`; report `verification/round2-report.md`, scripts `verification/round2-repro/`)
+Verifier: 122 tests pass on 3.13 and 3.10, twice each, no flakes. D1, D7, D11, D12, D13 fully fixed; nine
+fixes incomplete; six new defects (NEW-1 HIGH).
+
+| Item | Round-2 finding | Resolution | Regression test |
+|---|---|---|---|
+| NEW-1 HIGH | a reserved branch created before its worktree was adopted and seeded the task's base | never adopted; quarantined (agent, SCRIPT and integration worktrees) | `test_new1_...` |
+| D2 (4 variants), NEW-2, NEW-4 | allowed-folder data, `.pyc`, `assume-unchanged`, `skip-worktree`; ignored check outputs blocked acceptance; runs in other checkouts were reused | **design change:** checks run in fresh detached checkouts of the exact commit; only such runs are reused or accepted; the ignored-file heuristic was removed | `test_d2_...`, `test_new2_...`, `test_new4_...` |
+| D3 | `sub/../check.py`, pypy / python-dbg, deno/bun `run`, `php -d`, `--inspect-port`, `-mX`, package `__init__` | normalisation and option tables extended | `test_d3_more_shapes` |
+| D4 | `-m` runner, a script argument `-m`, other-version interpreters | script-form detection; interpreter version probed (`-P`/`-I`) plus `PYTHONSAFEPATH` | `test_d4_safe_path_...` |
+| NEW-3 | `-P` broke scripts importing siblings | kept on by default (secure), `"safe_path": false` opt-out per command | `test_d4_safe_path_...` |
+| D5 / NEW-6 | `send-pack`, `pushurl`, fetch from the target side, bundles into local repositories | **not prevented**; documented as same-user filesystem access; remote pushes still have no credentials | — |
+| D6 | identity rows removed; unbound live database | backup must carry project and owner identity matching the live key or the restoring owner's key | `test_d6_backup_without_identity_...` |
+| D8 | `handoffs.reason`; truncation before redaction | body and reasons redacted before use | `test_d8_long_continuation_...` |
+| D10 | swapped check, other file, rules flag served from cache | cache keyed by a fingerprint of required checks, source and rules policy | `test_d10_a_swapped_...` |
+| D14 | `findings: 5`, deep nesting escaped | all list fields typed; any validation error is a recorded rejection | `test_d14_deep_...` |
+| NEW-5 | capabilities inside the namespace; Unix sockets reachable | ambient capabilities cleared before exec; the verifier's sandbox ran as root, which keeps capabilities, so dropping them is **not demonstrated** here; Unix sockets documented as residual | — |
+| reviewer refusal (suspected) | refused approval left no rejection row | check moved into validation: now recorded as a rejection; the reviewer's claim stays active (it can resubmit or time out) | rerun `n_reviewer_refused_state.py` |
+
+### Final re-run by the implementer (not independent)
+After the round-2 fixes, the implementer re-ran every round-1 and round-2 reproduction against the final
+code; outputs are in `verification/final-rerun/`. Results:
+- **Refused, blocked or failing honestly:** r01, r02, r03, r04, r04b, r05, r06, r07, r08, r09, r10, r11, r12,
+  r14, r15; v_d1, v_d2 (all variants), v_d3 (table), v_d4 versioned, v_d6, v_d7/d13, v_d8, v_d9, v_d10/11,
+  v_d14, n_regress_ignored_output, n_reuse_ignored_evidence, n_reviewer_refused_state.
+- **Still succeed (documented residuals):** r13 (a script clears its own git isolation and pushes to a local
+  repo), v_d5 push routes into local repositories, v_d3_d4 `-m chk_mod` with a planted `pathlib.py`,
+  n_netns_probe Unix socket to a host service.
+- **By design:** n_regress_safe_path fails with the default `safe_path: true`; it passes with
+  `"safe_path": false`.
+
+No third independent round was run. An independent reassessment should start from these files.

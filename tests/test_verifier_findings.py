@@ -37,8 +37,9 @@ class VerifierFindings(Case):
         (work / "src").mkdir(exist_ok=True)
         (work / "src" / "needed.txt").write_text("only here\n")
         h.submit(h.template("A"))
-        self.assertEqual(h.verify("A"), "BLOCKED")
-        self.assertIn("ignored", h.task("A")["note"])
+        # Checks run in a fresh checkout of the commit, which does not contain the ignored file.
+        self.assertEqual(h.verify("A"), "FAILED")
+        self.assertNotEqual(h.states()["A"], "COMPLETED")
 
     def test_d3_pinning_covers_options_versions_modules_preloads(self):
         root = self.tmp / "ctl"

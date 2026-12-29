@@ -1,0 +1,12 @@
+state: AWAITING_APPROVAL
+1 unsigned approved row authorizes: False
+2 intruder-signed row authorizes: False
+3a owner-signed but expired authorizes: False
+3b expiry removed from row authorizes: False
+4a valid owner approval authorizes: True
+4b same row with checkpoint '' authorizes '' : False
+5 approval signed for trust_hash 000..0 (not current 7ec65e99 ) authorizes: False
+----------------------------------------------------------------------
+Ran 1 test in 0.228s
+
+OK

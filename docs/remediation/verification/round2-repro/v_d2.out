@@ -1,0 +1,16 @@
+[a] ignored_files seen: [] dirty: []
+[a] state: COMPLETED | note: 
+[a] clean checkout of accepted head: (1, 'check failed: src/.cache/needed.txt')
+[b] ignored_files seen: [] dirty: []
+[b] state: COMPLETED | note: 
+[b] clean checkout of accepted head: (1, '", line 2, in <module>\n    import helper\nModuleNotFoundError: No module named \'helper\'\n\n\n----------------------------------------------------------------------\nRan 2 tests in 0.001s\n\nFAILED (errors=1)')
+[c --assume-unchanged] dirty: [] ignored: []
+[c --assume-unchanged] state: COMPLETED | note: 
+[c --assume-unchanged] clean checkout of accepted head: (1, 'check failed: src/data.txt')
+[c --skip-worktree] dirty: [] ignored: []
+[c --skip-worktree] state: COMPLETED | note: 
+[c --skip-worktree] clean checkout of accepted head: (1, 'check failed: src/data.txt')
+----------------------------------------------------------------------
+Ran 4 tests in 0.880s
+
+OK

@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 from .util import HarnessError, canonical, iso, read_json
+from .util import sha as digest
 
 ELIGIBLE, BLOCKED = "RELEASE_ELIGIBLE", "BLOCKED"
 OK_CONCLUSIONS = {"success"}
@@ -35,7 +36,7 @@ class FileSource:
 
     def observe(self, sha, branch=None):
         data = read_json(self.path)
-        snap = data.get(sha) or {}  # results must be keyed by the exact commit (D11)
+        snap = (data.get(sha) if isinstance(data, dict) else None) or {}  # keyed by the exact commit (D11)
         return {"check_runs": snap.get("check_runs", []), "statuses": snap.get("statuses", []),
                 "required_by_rules": snap.get("required_by_rules")}
 
@@ -153,12 +154,14 @@ def gate(h, sha, repository=None, task_id=None, force=False):
     hosted = cfg.get("hosted_source", {})
     repo = repository or next(iter(h.project.repos))
     poll = cfg.get("poll_seconds", 600)
+    # D10: a cached answer is only reused for the identical question (checks, source, rules policy).
+    fingerprint = f"{hosted.get('type', 'none')}:" + digest({"required": sorted(required), "source": hosted,
+                                                         "rules": bool(cfg.get("require_branch_rules"))})[:16]
     if not force:
         prior = h.store.one("SELECT * FROM release_checks WHERE sha=? AND repository=? ORDER BY id DESC LIMIT 1",
                             sha, repo)
-        if prior and (set(json.loads(prior["required"])) < set(required) or
-                      prior["source"] != hosted.get("type", "none")):
-            prior = None  # requirements or source changed: never reuse an older answer (D10)
+        if prior and prior["source"] != fingerprint:
+            prior = None
         if prior and prior["verdict"] == ELIGIBLE:
             return {"verdict": ELIGIBLE, "reasons": [], "record": prior["id"], "cached": True}
         if prior:
@@ -179,7 +182,7 @@ def gate(h, sha, repository=None, task_id=None, force=False):
     with h.store.tx() as c:
         rid = c.execute("INSERT INTO release_checks(task_id,repository,sha,source,required,observed,verdict,reasons,"
                         "created) VALUES(?,?,?,?,?,?,?,?,?)",
-                        (task_id, repo, sha, source_name, canonical(effective), canonical(observed), verdict,
+                        (task_id, repo, sha, fingerprint, canonical(effective), canonical(observed), verdict,
                          canonical(reasons), iso())).lastrowid
         h.store.event("release_gate", task_id=task_id, sha=sha, verdict=verdict, reasons=reasons[:20], record=rid)
     return {"verdict": verdict, "reasons": reasons, "record": rid, "cached": False, "required": effective}
