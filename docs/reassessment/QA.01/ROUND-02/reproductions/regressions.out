@@ -1,0 +1,27 @@
+test_qa01_01_expired_earlier_approval_blocks_the_final_decision (test_final_corrections.IM01Acceptance.test_qa01_01_expired_earlier_approval_blocks_the_final_decision) ... ok
+test_qa01_02a_hosted_gate_is_reapplied_after_the_final_owner_decision (test_final_corrections.IM01Acceptance.test_qa01_02a_hosted_gate_is_reapplied_after_the_final_owner_decision) ... ok
+test_qa01_02b_cached_success_is_bounded_by_poll_seconds (test_final_corrections.IM01Acceptance.test_qa01_02b_cached_success_is_bounded_by_poll_seconds) ... ok
+test_qa01_02c_rules_that_become_unknown_after_green_block (test_final_corrections.IM01Acceptance.test_qa01_02c_rules_that_become_unknown_after_green_block) ... ok
+test_exact_payload_binding (test_owner_crypto.Ed25519Signing.test_exact_payload_binding) ... ok
+test_legacy_public_key_verifies_nothing (test_owner_crypto.Ed25519Signing.test_legacy_public_key_verifies_nothing) ... ok
+test_malformed_public_record_refused (test_owner_crypto.Ed25519Signing.test_malformed_public_record_refused) ... ok
+test_uses_library_ed25519 (test_owner_crypto.Ed25519Signing.test_uses_library_ed25519) ... ok
+test_wrong_key_and_garbage_rejected (test_owner_crypto.Ed25519Signing.test_wrong_key_and_garbage_rejected) ... ok
+test_short_passphrase_and_swapped_public_refused (test_owner_crypto.KeyStorage.test_short_passphrase_and_swapped_public_refused) ... ok
+test_unknown_format_refused (test_owner_crypto.KeyStorage.test_unknown_format_refused) ... ok
+test_versioned_encrypted_file_round_trip (test_owner_crypto.KeyStorage.test_versioned_encrypted_file_round_trip) ... ok
+test_interactive_unlock_refuses_legacy_except_for_rebind (test_owner_crypto.LegacyMigration.test_interactive_unlock_refuses_legacy_except_for_rebind) ... ok
+test_legacy_key_only_signs_handover (test_owner_crypto.LegacyMigration.test_legacy_key_only_signs_handover) ... ok
+test_legacy_bound_project_is_untrusted_until_handed_over (test_owner_crypto.LegacyProjectHandover.test_legacy_bound_project_is_untrusted_until_handed_over) ... ok
+test_agent_cannot_approve_retry_or_trust_even_without_env_marker (test_adversarial_security.OwnerAuthorization.test_agent_cannot_approve_retry_or_trust_even_without_env_marker) ... ok
+test_approvals_bind_to_checkpoint_and_expire (test_adversarial_security.OwnerAuthorization.test_approvals_bind_to_checkpoint_and_expire) ... ok
+test_editing_the_manifest_after_trust_revokes_it (test_adversarial_security.OwnerAuthorization.test_editing_the_manifest_after_trust_revokes_it) ... ok
+test_forged_or_transplanted_approval_rows_do_not_authorize (test_adversarial_security.OwnerAuthorization.test_forged_or_transplanted_approval_rows_do_not_authorize) ... ok
+test_owner_key_file_is_sealed (test_adversarial_security.OwnerAuthorization.test_owner_key_file_is_sealed) ... ok
+test_preauthorization_only_counts_inside_the_signed_configuration (test_adversarial_security.OwnerAuthorization.test_preauthorization_only_counts_inside_the_signed_configuration) ... ok
+test_trust_needs_the_owner_key_and_cannot_be_forged (test_adversarial_security.OwnerAuthorization.test_trust_needs_the_owner_key_and_cannot_be_forged) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 3.407s
+
+OK
