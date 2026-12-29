@@ -1,0 +1,68 @@
+{
+  "assignment_id": "QA.01",
+  "round": "ROUND-02",
+  "audited_commit": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+  "previous_checkpoint": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "verdict": "PASS",
+  "scope": "D.02 cooperative-only restricted V2.0",
+  "owner_acceptance": false,
+  "findings": [
+    {
+      "id": "QA01-01",
+      "status": "VERIFIED_RESOLVED",
+      "evidence": "Shared acceptance/finalize predicate rechecks configured, protected and dynamic approvals. Expired approval is re-requested; final decision cannot skip it."
+    },
+    {
+      "id": "QA01-02",
+      "status": "VERIFIED_RESOLVED",
+      "evidence": "Hosted gate reapplied after final owner decision and reconciliation. Every cache verdict is bounded by poll_seconds. Failed/unknown/newly required checks block."
+    },
+    {
+      "id": "QA01-03",
+      "status": "OWNER_APPROVED_DEFERRED",
+      "evidence": "D.02 permits cooperative-only V2.0. SECURITY_MODEL and RELEASE_V2_0_RESTRICTIONS plus ROADMAP explicitly require V2.1 controller/worker separation. Isolation is not implemented or resolved."
+    },
+    {
+      "id": "QA01-04",
+      "status": "VERIFIED_RESOLVED",
+      "evidence": "D.01 exception in AGENTS and pyproject. New signing uses cryptography Ed25519 and encrypted PKCS#8. Exact canonical payload and protocol prefix retained. Legacy public keys authorize nothing; legacy unlock/signing only supports handover. Rotation changes bound key, invalidating obsolete trust/approvals; re-trust required."
+    },
+    {
+      "id": "QA01-05",
+      "status": "VERIFIED_RESOLVED",
+      "evidence": "APPROVAL_POLICY now says reason is shown, not signed; scope/restrictions are signed owner-facing conditions, not interpreted policy."
+    }
+  ],
+  "remaining_workstream_blockers": [],
+  "mandatory_deferred": [
+    "QA01-03: hardened V2.1 isolation"
+  ],
+  "release_gates": [
+    "Exact-SHA CI queued at single check",
+    "Real owner key migration",
+    "Deployment prerequisites and branch protection",
+    "Real provider trial",
+    "Owner acceptance"
+  ],
+  "independent_tests": 25,
+  "evidence": [
+    "EVIDENCE.md",
+    "reproductions/"
+  ],
+  "rubric": {
+    "prior_raw": 6.5,
+    "prior_weighted": 13,
+    "weight": 20,
+    "rescored": false
+  },
+  "dependencies": [
+    "QA.02 evidence reuse integrity",
+    "QA.03 orchestration/specification"
+  ],
+  "limitations": [
+    "Linux only",
+    "No real-key migration",
+    "No isolation/ACL demonstration",
+    "CI queued; no polling"
+  ]
+}

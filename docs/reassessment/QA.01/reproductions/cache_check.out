@@ -1,0 +1,7 @@
+test_success_cache (__main__.Cache.test_success_cache) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.071s
+
+OK
+SUCCESS_CACHE {"poll_seconds": 0, "first": "RELEASE_ELIGIBLE", "next": "RELEASE_ELIGIBLE", "cached": true, "forced": "BLOCKED"}

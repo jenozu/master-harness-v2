@@ -1,0 +1,9 @@
+test_expired_earlier_approval_at_final_decision (__main__.Reassessment.test_expired_earlier_approval_at_final_decision) ... ok
+test_release_gate_changed_while_awaiting_owner (__main__.Reassessment.test_release_gate_changed_while_awaiting_owner) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.885s
+
+OK
+EXPIRED_APPROVAL {"earlier_authorized": false, "state": "COMPLETED"}
+CHANGED_HOSTED_GATE {"fresh_verdict": "BLOCKED", "state": "COMPLETED"}
