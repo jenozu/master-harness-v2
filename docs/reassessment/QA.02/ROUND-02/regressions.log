@@ -1,0 +1,17 @@
+test_file_mode_changes_invalidate_scoped_evidence (test_final_corrections.IM02Incremental.test_file_mode_changes_invalidate_scoped_evidence) ... ok
+test_policy_versioning_invalidates_older_evidence (test_final_corrections.IM02Incremental.test_policy_versioning_invalidates_older_evidence) ... ok
+test_qa02_f1_transitive_dependents_are_invalidated (test_final_corrections.IM02Incremental.test_qa02_f1_transitive_dependents_are_invalidated) ... ok
+test_qa02_f2_config_files_count_without_a_component_map (test_final_corrections.IM02Incremental.test_qa02_f2_config_files_count_without_a_component_map) ... ok
+test_qa02_f2_uncertain_and_shared_configuration_invalidates (test_final_corrections.IM02Incremental.test_qa02_f2_uncertain_and_shared_configuration_invalidates) ... ok
+test_qa02_f2_unrelated_component_and_docs_changes_still_reuse (test_final_corrections.IM02Incremental.test_qa02_f2_unrelated_component_and_docs_changes_still_reuse) ... ok
+test_qa02_f3_inherited_locale_is_part_of_the_evidence (test_final_corrections.IM02Incremental.test_qa02_f3_inherited_locale_is_part_of_the_evidence) ... ok
+test_qa02_f3_toolchain_program_identity_and_unverifiable_tools (test_final_corrections.IM02Incremental.test_qa02_f3_toolchain_program_identity_and_unverifiable_tools) ... ok
+test_qa02_f5_planner_and_packet_never_call_unvalidated_runs_applicable (test_final_corrections.IM02Incremental.test_qa02_f5_planner_and_packet_never_call_unvalidated_runs_applicable) ... ok
+test_qa02_task_level_false_pass_is_gone (test_final_corrections.IM02Incremental.test_qa02_task_level_false_pass_is_gone) ... ok
+test_qa02_f4_release_tasks_run_every_mandatory_local_check (test_final_corrections.IM01Acceptance.test_qa02_f4_release_tasks_run_every_mandatory_local_check) ... ok
+test_qa02_f4_release_with_a_lower_tier_is_rejected (test_final_corrections.IM01Acceptance.test_qa02_f4_release_with_a_lower_tier_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 9.610s
+
+OK

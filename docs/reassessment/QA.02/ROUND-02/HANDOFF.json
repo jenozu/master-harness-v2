@@ -1,0 +1,63 @@
+{
+  "assignment_id": "QA.02",
+  "round": "G3f ROUND-02",
+  "audited_commit_sha": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+  "previous_sha": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "verdict": "REVISE",
+  "finding_dispositions": {
+    "QA02-F1": "VERIFIED_RESOLVED",
+    "QA02-F2": "PARTIALLY_RESOLVED",
+    "QA02-F3": "PARTIALLY_RESOLVED",
+    "QA02-F4": "VERIFIED_RESOLVED",
+    "QA02-F5": "VERIFIED_RESOLVED",
+    "QA02-N1": "PARTIALLY_RESOLVED"
+  },
+  "release_blockers": [
+    "QA02-F2",
+    "QA02-F3"
+  ],
+  "mandatory_specification_deficiencies": [],
+  "non_blocking_improvements": [
+    "QA02-N1"
+  ],
+  "correction_instructions_and_acceptance_criteria": "REPORT.md: Remaining blockers and corrections",
+  "affected_files": [
+    "harness/executor.py",
+    "harness/ci.py",
+    "harness/core.py",
+    "docs/remediation/README.md",
+    "docs/CI_OPTIMIZATION.md"
+  ],
+  "evidence_references": [
+    "regressions.log",
+    "residuals.log",
+    "benchmark.json",
+    "reproductions/qa02_round2_residuals.py",
+    "EVIDENCE.md"
+  ],
+  "hosted_ci": {
+    "run": 52605962433,
+    "status": "queued",
+    "checks": 1,
+    "final_result_unverified": true
+  },
+  "weighted_rubric_scores": {
+    "historical_only": true,
+    "new_overall_score": null,
+    "verification": 6.5,
+    "compliance": 7,
+    "architecture": 12
+  },
+  "required_owner_decisions": [],
+  "environmental_limitations": [
+    "Linux only",
+    "No full suite or new hosted run",
+    "No actual JS/TS runtime or real provider testing"
+  ],
+  "dependencies_on_other_assignments": [
+    "QA.01 security gates and owner scope",
+    "QA.03 lifecycle verification"
+  ],
+  "owner_acceptance": false,
+  "next_action": "Correct only residual F2/F3; coordinator reconciles other assignments and hosted CI."
+}
