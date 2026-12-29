@@ -179,7 +179,7 @@ class Store:
                 problems = [r[0] for r in c.execute("PRAGMA integrity_check") if r[0] != "ok"]
                 if problems:
                     raise HarnessError("migration failed integrity check: " + "; ".join(problems))
-        except (sqlite3.Error, HarnessError) as e:
+        except (sqlite3.Error, sqlite3.Warning, HarnessError) as e:
             raise HarnessError(f"schema migration v{version} -> v{target} failed and was rolled back"
                                f"{f'; backup at {backup}' if backup else ''}: {e}") from e
         finally:
@@ -238,12 +238,16 @@ class Store:
 
 
 def _statements(script):
+    """Split a script into complete statements (several per line and BEGIN...END trigger bodies included)."""
     buf = ""
-    for line in script.splitlines(True):
-        buf += line
+    for piece in script.split(";"):
+        buf += piece + ";"
         if sqlite3.complete_statement(buf):
-            yield buf.strip()
+            if buf.strip(" \n\t;"):
+                yield buf.strip()
             buf = ""
+    if buf.strip(" \n\t;"):
+        yield buf.strip()
 
 
 def check_database(path):

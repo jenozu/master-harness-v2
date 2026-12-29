@@ -529,6 +529,16 @@ class Harness:
                     move(self.store, tid, "RUNNING", agent, "agent")
                 if body["status"] == "blocked":
                     move(self.store, tid, "BLOCKED", note="; ".join(map(str, body["blockers"])) or "blocked")
+                elif body["status"] == "continue":
+                    count = (self.store.get_meta(f"continuations:{tid}") or 0) + 1
+                    self.store.set_meta(f"continuations:{tid}", count)
+                    limit = self.project.limits.get("max_continuations", 5)
+                    if count > limit:
+                        move(self.store, tid, "BLOCKED", note=f"continuation limit ({limit}) reached; split the task")
+                    else:
+                        move(self.store, tid, "READY", agent, "agent",
+                             note=f"continuation {count}/{limit} from {body['head_sha'][:12]}: "
+                                  f"{body['recovery_instructions'][:1500]}")
                 elif task["spec"]["type"] == "REVIEW" and body.get("verdict") != "approve":
                     move(self.store, tid, "BLOCKED", note="review found problems: " +
                          "; ".join(map(str, body.get("findings", []))))
@@ -568,7 +578,7 @@ class Harness:
             raise Refused("repository or branch differs from the assignment")
         work = claim["worktree"]
         review = claim["role"] == "reviewer" or task["spec"]["type"] == "REVIEW"
-        allowed_status = ("review_complete",) if review else ("awaiting_verification", "blocked")
+        allowed_status = ("review_complete",) if review else ("awaiting_verification", "blocked", "continue")
         if body["status"] not in allowed_status:
             raise Refused(f"status must be one of {allowed_status}")
         if review and body.get("verdict") not in ("approve", "reject"):
@@ -597,8 +607,17 @@ class Harness:
             outside = [f for f in actual if not any(path_match(f, g) for g in scope)]
             if outside:
                 raise Refused(f"files outside the assigned scope: {', '.join(outside)}")
-            if body["status"] == "awaiting_verification" and not review and not actual:
+            if body["status"] in ("awaiting_verification", "continue") and not review and not actual:
                 raise Refused("no changes were committed")
+            if body["status"] == "continue":
+                # Substantive progress (spec section 18/AC-24): new commits since the last checkpoint, and a
+                # written next step, are required to earn a continuation instead of a failed attempt.
+                prev = self.store.one("SELECT body FROM handoffs WHERE task_id=? AND accepted=1 ORDER BY id DESC "
+                                      "LIMIT 1", tid)
+                if prev and json.loads(prev["body"]).get("head_sha") == head:
+                    raise Refused("no new commits since the last continuation checkpoint")
+                if not body["recovery_instructions"].strip():
+                    raise Refused("a continuation needs recovery_instructions describing the next step")
         validator = verification.EvidenceValidator(self)
         for ev in body.get("evidence_ids", []):
             digits = str(ev).replace("run-", "").lstrip("0") or "0"

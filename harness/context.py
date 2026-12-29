@@ -39,7 +39,11 @@ def build(harness, tid):
         f"```json\n{json.dumps(handoff, indent=2)}\n```",
     ]
     optional = []
-    if task["note"]:
+    if task["note"].startswith("continuation "):
+        required.append("## Continue from the last checkpoint (your worktree already contains it)\n"
+                        + task["note"][-3000:] + "\nIf the task is still too large for one session, commit your "
+                        "progress and hand off with status \"continue\" and recovery_instructions for the next step.")
+    elif task["note"]:
         optional.append("## Previous attempt (fix this)\n" + task["note"][-3000:])
     for dep in graph.edges(project, tid):
         row = harness.store.one("SELECT body FROM handoffs WHERE task_id=? AND accepted=1 ORDER BY id DESC", dep)

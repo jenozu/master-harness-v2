@@ -39,7 +39,8 @@ def render(h):
     body = [
         f"<h1>{html.escape(s['project'])}</h1>",
         f"<p>{'PAUSED' if s['paused'] else 'Running or idle'} · configuration "
-        f"{'trusted' if s['trusted'] else 'NOT trusted'} · generated {html.escape(s['generated'][:19])}Z</p>",
+        f"{'trusted' if s['trusted'] else 'NOT trusted'} · owner key {html.escape(h.owner.fingerprint() or 'unbound')}"
+        f" · generated {html.escape(s['generated'][:19])}Z</p>",
         f"<p><b>Verified and accepted: {done} of {total}</b> · implemented but not yet accepted: "
         f"{s['implemented_not_accepted']}</p><div class=bar><i style='width:{100 * done / max(total, 1):.0f}%'></i></div>",
         _table("Decisions needed from you", s["approvals"], ["id", "task_id", "operation", "reason", "checkpoint"],
@@ -52,6 +53,17 @@ def render(h):
         _table("Running commands", s["running_commands"], ["id", "task_id", "command_id", "started"]),
         _table("Failed or interrupted checks", s["failed_runs"], ["id", "task_id", "command_id", "status"]),
         _table("Recent handoffs", s["recent_handoffs"], ["task_id", "agent_id", "accepted", "reason", "created"]),
+        _table("Verification evidence (exact checkpoints)", h.store.all(
+            "SELECT task_id, substr(head_sha,1,12) head, verdict, run_ids, created FROM verifications "
+            "ORDER BY id DESC LIMIT 30"), ["task_id", "head", "verdict", "run_ids", "created"],
+               "No verification recorded yet."),
+        _table("Hosted CI release gate", h.store.all(
+            "SELECT task_id, substr(sha,1,12) sha, source, verdict, reasons, created FROM release_checks "
+            "ORDER BY id DESC LIMIT 20"), ["task_id", "sha", "source", "verdict", "reasons", "created"],
+               "No release checkpoint evaluated."),
+        _table("Quarantined (kept for inspection)", h.store.all(
+            "SELECT id, task_id, kind, detail, created FROM quarantine WHERE resolved IS NULL"),
+               ["id", "task_id", "kind", "detail", "created"], "Nothing quarantined."),
         _table("Last CI impact plan (projection)", ci.get("checks", []), ["command", "reason", "evidence"],
                "Run `harness ci plan`."),
         _table("Measured locally", [{"metric": k, "value": v} for k, v in report.metrics(h).items()],

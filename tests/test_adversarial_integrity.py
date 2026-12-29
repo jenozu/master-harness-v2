@@ -80,7 +80,9 @@ class Evidence(Case):
         rid = json.loads(verification.latest(h, "A")["run_ids"])[0]
         with h.store.tx() as c:  # an attacker drops the immutability trigger and edits the record
             c.execute("DROP TRIGGER runs_no_rewrite")
-            c.execute("UPDATE runs SET exit_code=0, record=json_set(record,'$.reason','edited') WHERE id=?", (rid,))
+            record = json.loads(c.execute("SELECT record FROM runs WHERE id=?", (rid,)).fetchone()[0])
+            record["reason"] = "edited"
+            c.execute("UPDATE runs SET exit_code=0, record=? WHERE id=?", (json.dumps(record), rid))
         problems = verification.revalidate(h, "A")
         self.assertTrue(any("digest" in p for p in problems), problems)
         h.decide(h.store.one("SELECT id FROM approvals WHERE status='pending'")["id"], True, OWNER)

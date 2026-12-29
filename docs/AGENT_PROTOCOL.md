@@ -7,11 +7,15 @@
 5. Finish with one of:
    - `harness task complete <task> --agent claude-1` (builds the handoff from git), or
    - write the handoff to `<worktree>/.harness/outbox.json`, then anyone runs `harness start`.
-6. Stop early: `harness task release` (work kept) or `harness task fail --reason "..."`.
+6. Task too big for one session: commit progress and hand off with `"status": "continue"` and
+   `recovery_instructions`; the next session (any provider) continues in the same worktree.
+7. Stop early: `harness task release` (work kept) or `harness task fail --reason "..."`.
 
 Reviewers claim the same way once checks pass, change nothing, and use `--verdict approve|reject`.
 
-Set `HARNESS_AGENT_ID` in agent sessions: `trust`, approvals and `task retry` refuse to run when it is set.
+Agents cannot approve, trust or retry: those need the owner key's passphrase. Process adapters also set
+`HARNESS_AGENT_ID`, `HARNESS_SESSION_ID` and `HARNESS_ASSIGNMENT_GENERATION`; the handoff's `session_id` must
+match the claim.
 
 ## Switch an assignment from Claude to GPT (or back)
 1. Stop the first session.

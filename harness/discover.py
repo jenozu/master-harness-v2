@@ -138,3 +138,107 @@ Rules: deterministic work is SCRIPT; give each AGENT task a narrow `files` scope
 use HUMAN only for what truly needs the owner. Do not add commands to the manifest without saying so.
 Finish by running `harness validate`. The owner reviews and runs `harness trust`.
 """
+
+
+def _v1_command(entry):
+    """A master-harness check/verify entry (argv list or {"cmd": [...], ...}) -> V2 manifest command."""
+    if isinstance(entry, list):
+        entry = {"cmd": entry}
+    if not isinstance(entry, dict) or not isinstance(entry.get("cmd"), list) or not entry["cmd"]:
+        return None
+    cmd = {"argv": [str(a) for a in entry["cmd"]], "purpose": "imported from master-harness"}
+    if entry.get("cwd"):
+        cmd["cwd"] = str(entry["cwd"])
+    if "expect" in entry:
+        cmd["expect"] = entry["expect"] if isinstance(entry["expect"], list) else [entry["expect"]]
+    if entry.get("timeout"):
+        cmd["timeout"] = entry["timeout"]
+    if cmd["argv"][0] in ("python", "python3"):
+        cmd["argv"][0] = "{python}"
+    return cmd
+
+
+def plan_from_v1(data, source):
+    """Convert a master-harness `.taskmaster/tasks/tasks.json` (Task Master format) into a V2 draft.
+
+    Nothing is executed or trusted. Finished V1 tasks are listed as done-but-unverified (V2 re-verifies
+    instead of believing an old status). Check commands are proposed for review; problems the converter
+    cannot decide (file scopes, free-text test strategies) are listed in `review_needed`.
+    """
+    from .config import command_problems
+    tag = data.get("master") or next((v for v in data.values() if isinstance(v, dict) and "tasks" in v), None)
+    if not tag:
+        raise ValueError("no task list found (expected {\"master\": {\"tasks\": [...]}})")
+    meta = tag.get("metadata", {})
+    phases = [{"id": str(p["id"]), "name": p.get("name", str(p["id"])), "depends_on": []}
+              for p in meta.get("phases", []) if "id" in p] or [{"id": "0", "name": "Imported", "depends_on": []}]
+    for prev, p in zip(phases, phases[1:]):
+        p["depends_on"] = [prev["id"]]
+    known = {p["id"] for p in phases}
+    tasks, done, commands, review = [], [], {}, []
+
+    def tid(ref, parent=None):
+        ref = str(ref)
+        return f"T{parent}.{ref}" if parent is not None and "." not in ref else f"T{ref}"
+
+    def convert(t, parent=None, phase=None):
+        my_id = tid(t["id"], parent)
+        status = t.get("status", "pending")
+        title = t.get("title", my_id)
+        if status in ("done", "cancelled"):
+            done.append({"id": my_id, "title": title, "v1_status": status})
+            return
+        ph = str(t.get("phase", phase if phase is not None else phases[0]["id"]))
+        if ph not in known:
+            review.append(f"{my_id}: phase {ph} is not in metadata.phases; set a phase")
+            ph = phases[0]["id"]
+        deps = [tid(d, parent) for d in t.get("dependencies", [])]
+        verify = []
+        for i, entry in enumerate(t.get("check") or t.get("verify") or []):
+            cmd = _v1_command(entry)
+            if cmd is None:
+                review.append(f"{my_id}: check entry {i} is not an argument list; not imported")
+                continue
+            cid = f"{my_id.lower().replace('.', '-')}-{i + 1}"
+            problems = command_problems(cid, cmd)
+            if problems:
+                review.append(f"{my_id}: proposed command {cid} would be refused: {'; '.join(problems)}")
+            commands[cid] = cmd
+            verify.append(cid)
+        if t.get("human"):
+            kind = "HUMAN"
+        elif t.get("runner") == "script":
+            kind = "SCRIPT"
+        else:
+            kind = "AGENT"
+        task = {"id": my_id, "phase": ph, "title": title, "type": kind,
+                "objective": t.get("description", "") or title, "scope": t.get("details", ""),
+                "acceptance": [t["testStrategy"]] if t.get("testStrategy") else [],
+                "depends_on": deps, "verify": verify, "review": bool(t.get("review")),
+                "complexity": "complex" if (t.get("complexity") or 0) >= 7 else "standard",
+                "sources": [f"{source}#{t['id']}" if parent is None else f"{source}#{parent}.{t['id']}"]}
+        if kind in ("AGENT",):
+            task["files"] = ["**"]
+            review.append(f"{my_id}: narrow the files scope (imported as '**', which serialises it with everything)")
+            if not verify and not task["review"]:
+                task["review"] = True
+                review.append(f"{my_id}: no runnable verify command; imported with review=true. testStrategy: "
+                              f"{t.get('testStrategy', '(none)')!r}")
+        if kind == "SCRIPT" and not verify:
+            task["type"] = "HUMAN"
+            review.append(f"{my_id}: script task without importable check commands; imported as HUMAN")
+        tasks.append(task)
+        for sub in t.get("subtasks", []):
+            convert(sub, parent=t["id"], phase=ph)
+
+    for t in tag.get("tasks", []):
+        convert(t)
+    ids = {t["id"] for t in tasks} | {d["id"] for d in done}
+    for t in tasks:
+        t["depends_on"] = [d for d in t["depends_on"] if d in ids and d not in {x["id"] for x in done}]
+    return {"plan": {"phases": phases, "tasks": tasks},
+            "commands": {"commands": commands},
+            "imported_as_done_unverified": done, "review_needed": review,
+            "project": meta.get("project", ""), "goal": meta.get("goal", ""),
+            "review_me": "Draft converted from master-harness. Nothing was run or trusted. Review plan.draft.json and "
+                         "commands.proposed.json, copy what you approve, then run `harness validate` and `harness trust`."}

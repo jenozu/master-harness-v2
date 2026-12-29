@@ -1,32 +1,41 @@
 # Known limitations
 
-## Unverified
-- **Linux and macOS**: the unit suite passes on GitHub-hosted ubuntu-latest and macos-latest (Python 3.12). Not
-  covered there: `harness.sh`, a real agent, a real user workflow, other distributions or Python versions.
-- **Real agent CLIs** (Claude Code, Codex): the process adapter is tested with a fake CLI only.
-- Launchers were run on Windows 11 (PowerShell 5.1 and cmd); `start-harness.bat` via cmd, not by double-click.
-- Python versions other than 3.12.
-- Cross-provider handoff is tested as two adapters and the manual route, not with two real models.
+## Unverified (cannot be tested in the environments available)
+- **Real agent CLIs** (Claude Code, Codex): the process adapter is tested with fake CLIs; presets are
+  documented, never run. Cross-provider continuation is tested with two mock providers in separate harness
+  instances, not with two real models. Owner action O-04.
+- **Launchers by double-click** and real-user Windows workflows: the unit suite runs on hosted
+  `windows-latest`; `.bat`/`.ps1` launchers were last run by hand on Windows 11 before remediation.
+- Python versions: 3.10 and 3.13 run locally (Linux), 3.12 on hosted Windows/macOS/Linux, 3.10 on hosted Linux.
+- `network: false` enforcement was executed only on a Linux host that allows user namespaces; hosted runners
+  that restrict them skip that test.
+- The GitHub hosted-CI source is exercised against the live API for this repository's own pull request
+  (`HOSTED_CI.md`); branch-rules reading needs permissions this session may not have, so "unknown rules"
+  handling is tested with fixtures.
 
-## Not built
-- Pushing, pull requests, merging, deployment, reading hosted CI results or branch protection.
-- Sandboxing, network enforcement.
-- Automatic conflict resolution (the task blocks).
-- Splitting an oversized task automatically; add continuation tasks to the plan.
-- Parallel scheduler instances; cross-machine coordination (state is one local SQLite file; no network drives).
-- Migration converter for master-harness `tasks.json`.
-- Token or cost measurement, and any benchmark against master-harness.
+## Residual risk (by design or OS limits; see SECURITY_MODEL)
+- Agents and commands run as your OS user. A hostile same-user process can rewrite `state.db`, harness files or
+  the bound owner public key; signatures, digests and the event chain make careless tampering detectable, not
+  impossible. Use a separate OS account for untrusted agents (owner decision O-01).
+- Agent-side git isolation is cooperative; server-side branch protection is the enforcement (O-02).
+- No network enforcement on Windows or macOS; Windows grandchild processes of a check can outlive a crash.
+- The owner signature primitive (stdlib RSA-FDH) and key sealing have not been reviewed by a cryptographer.
+- Redaction is pattern- and value-based.
 
-## Security (see SECURITY_MODEL)
-- Not a sandbox: approved tests run agent-written code with your user rights and network.
-- Owner-only commands can be faked by a hostile local process; redaction is pattern-based.
-- No independent security review yet.
-
-## Specification gaps
-Listed in ACCEPTANCE_TESTS.md.
+## Not built (outside scope or deliberately absent)
+- Pushing, pull requests, merging, deployment: the harness reads hosted results but never writes remotely.
+- Automatic conflict resolution (the task blocks and names the files).
+- Parallel scheduler instances and cross-machine coordination (one local SQLite file; no network drives).
+- Token or cost measurement (spec §33 forbids invented figures).
+- Using `estimate` for scheduling decisions.
 
 ## Behaviour to know
-- Changing the plan needs `trust` again. A changed task is re-verified.
+- Changing the plan, a command, the program a command resolves to, or a script a command runs needs
+  `harness trust` again.
+- A candidate that changes protected files (`.harness/**`, `.github/**`, pinned scripts) waits for a signed
+  `protected-change` approval.
 - Removing a task that has a live claim leaves it until the claim ends.
-- Stale claims and finished worktrees accumulate until you recover or remove them.
+- Stale claims, quarantined worktrees and finished worktrees accumulate until you recover, resolve or remove
+  them; the harness never deletes work.
 - SCRIPT task failures block immediately (no retry); use `task retry`.
+- A check that starts background daemons has them killed when it finishes.

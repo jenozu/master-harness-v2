@@ -29,7 +29,8 @@ DANGEROUS_ENV = re.compile(r"(?i)^(PATH|PATHEXT|LD_.*|DYLD_.*|PYTHONPATH|PYTHONS
 
 DEFAULT_PROTECTED = [".harness/**", ".github/**", "harness.json", "**/.gitattributes"]
 DEFAULT_LIMITS = {"max_agents": 3, "max_commands": 4, "lease_seconds": 3600, "max_attempts": 2,
-                  "max_assignments": 200, "context_chars": 12000, "log_bytes": 5_000_000}
+                  "max_assignments": 200, "context_chars": 12000, "log_bytes": 5_000_000,
+                  "max_continuations": 5}
 
 COMMAND_DEFAULTS = {
     "purpose": "", "cwd": ".", "timeout": 600, "expect": [0], "env": {}, "env_passthrough": [],
@@ -100,6 +101,14 @@ class Project:
         self.load()
 
     def load(self):
+        """Re-read the configuration. It is built on a shadow object and swapped in whole, so threads reading
+        `repos`, `commands` or `tasks` concurrently never see a half-loaded configuration."""
+        shadow = object.__new__(type(self))
+        shadow.root, shadow.dir = self.root, self.dir
+        shadow._load()
+        self.__dict__.update(shadow.__dict__)
+
+    def _load(self):
         cfg = read_json(self.dir / "project.json")
         cmds = read_json(self.dir / "commands.json")
         plan = read_json(self.dir / "plan.json")

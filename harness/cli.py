@@ -124,6 +124,22 @@ def cmd_plan(a, h=None):
         print(discover.PLANNING_PACKET.format(sources=a.source or "(name them)", commands=commands))
 
 
+def cmd_migrate(a):
+    """Convert a master-harness tasks.json into V2 drafts. Executes and trusts nothing."""
+    source = Path(a.source)
+    draft = discover.plan_from_v1(read_json(source), source.name)
+    folder = Path(a.project) / ".harness"
+    folder.mkdir(parents=True, exist_ok=True)
+    write_json(folder / "plan.draft.json", draft["plan"])
+    write_json(folder / "commands.proposed.json", draft["commands"])
+    write_json(folder / "migration-report.json", {k: v for k, v in draft.items() if k not in ("plan", "commands")})
+    print(f"{len(draft['plan']['tasks'])} open task(s), {len(draft['imported_as_done_unverified'])} finished in V1 "
+          f"(will be re-verified, not trusted), {len(draft['commands']['commands'])} proposed command(s).")
+    for line in draft["review_needed"][:30]:
+        print(f"  review: {line}")
+    print(f"wrote {folder / 'plan.draft.json'}, commands.proposed.json and migration-report.json")
+
+
 def cmd_validate(a, h):
     overlaps = graph.unordered_overlaps(h.project)
     emit(a, {"valid": True, "tasks": len(h.project.tasks), "serialised_overlaps": overlaps,
@@ -319,8 +335,17 @@ def cmd_approvals(a, h):
         rows = h.store.all("SELECT * FROM approvals WHERE status='pending'")
         return emit(a, rows, "\n".join(f"{r['id']}: {r['operation']} on {r['target']} @ {r['checkpoint'][:12] or '-'}"
                                        f"\n    {r['reason']}" for r in rows) or "nothing pending")
+    if a.task and a.action in ("approve", "deny"):  # batch: one unlock, one signed decision per approval
+        rows = h.store.all("SELECT * FROM approvals WHERE status='pending' AND task_id=?", a.task)
+        if not rows:
+            raise Refused(f"nothing pending for {a.task}")
+        emit(a, rows)
+        signer = owner_key()
+        for r in rows:
+            h.decide(r["id"], a.action == "approve", signer, a.expires_in)
+        return print(f"{a.action}d {len(rows)} decision(s) for {a.task} (each signed)")
     if a.id is None:
-        raise ConfigError("give an approval id")
+        raise ConfigError("give an approval id (or --task to decide all of one task's pending approvals)")
     row = h.store.one("SELECT * FROM approvals WHERE id=?", a.id)
     if not row:
         raise Refused("no such approval")
@@ -473,6 +498,8 @@ def parser():
     s = add("plan", cmd_plan, "import a checklist or print a planning assignment", False)
     s.add_argument("action", choices=["import", "packet"])
     s.add_argument("source", nargs="?")
+    s = add("migrate", cmd_migrate, "convert a master-harness tasks.json into V2 drafts", False)
+    s.add_argument("source", help="path to .taskmaster/tasks/tasks.json")
     add("validate", cmd_validate, "validate configuration and dependency graph")
     s = add("owner", cmd_owner, "owner key: init (once per machine), show, rebind", False)
     s.add_argument("action", choices=["init", "show", "rebind"])
@@ -509,6 +536,7 @@ def parser():
     s.add_argument("action", choices=["list", "show", "approve", "deny"])
     s.add_argument("id", nargs="?", type=int)
     s.add_argument("--expires-in", type=float, help="seconds")
+    s.add_argument("--task", help="decide every pending approval of this task at once")
     s = add("agents", cmd_agents, "adapters and assignments")
     s.add_argument("action", choices=["list", "reset"])
     s.add_argument("name", nargs="?")

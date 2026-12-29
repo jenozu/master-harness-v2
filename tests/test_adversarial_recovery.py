@@ -160,3 +160,26 @@ class ProviderContinuation(Case):
         self.assertEqual(fresh.task("A")["generation"], 2)
         packet = next((fresh.project.dir / "packets").glob("A-g2*")).read_text()
         self.assertIn("usage limit", packet.lower())
+
+
+class Continuation(Case):
+    """Spec section 18: an oversized task checkpoints and continues instead of failing or starting over."""
+
+    def test_continuation_keeps_progress_and_requires_new_commits(self):
+        h = self.project([agent("A", ["a.txt", "b.txt"], ["a"])], {"a": command("a.txt", "b.txt")})
+        body = self.implement(h, "A", "claude-1", {"a.txt": "part one\n"}, submit=False)
+        with self.assertRaisesRegex(Refused, "recovery_instructions"):
+            h.submit({**body, "status": "continue"})
+        h.submit({**body, "status": "continue", "recovery_instructions": "write b.txt next"})
+        self.assertEqual(h.states()["A"], "READY")
+        self.assertEqual(h.task("A")["attempts"], 0, "a continuation is not a failed attempt")
+        claim = h.claim("A", "codex-1")
+        self.assertEqual(claim["worktree"], body["worktree"])
+        from harness import context
+        self.assertIn("write b.txt next", context.build(h, "A").read_text())
+        same = h.template("A")
+        with self.assertRaisesRegex(Refused, "no new commits"):
+            h.submit({**same, "status": "continue", "recovery_instructions": "again"})
+        self.implement(h, "A", "codex-1", {"b.txt": "part two\n"})
+        h.verify("A")
+        self.assertEqual(h.states()["A"], "COMPLETED")

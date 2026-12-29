@@ -466,9 +466,13 @@ class Executor:
         """The row matches the digest computed when it finished, and the event log recorded that digest."""
         if not row.get("digest") or run_digest(row) != row["digest"]:
             return False
-        ev = self.store.one("SELECT data FROM events WHERE kind='run' AND json_extract(data,'$.run')=? "
-                            "ORDER BY seq DESC LIMIT 1", row["id"])
-        return bool(ev) and json.loads(ev["data"]).get("digest") == row["digest"]
+        # Event data is canonical JSON (sorted keys, no spaces), so this match is exact without JSON1.
+        for ev in self.store.all("SELECT data FROM events WHERE kind='run' AND data LIKE ? ORDER BY seq DESC",
+                                 f'%"run":{int(row["id"])},%'):
+            data = json.loads(ev["data"])
+            if data.get("run") == row["id"]:
+                return data.get("digest") == row["digest"]
+        return False
 
     def logs_intact(self, row):
         record = row["record"] if isinstance(row["record"], dict) else json.loads(row["record"])

@@ -33,4 +33,9 @@ PLANNED → READY → CLAIMED → RUNNING → IMPLEMENTED → AWAITING_VERIFICAT
 (AWAITING_APPROVAL →) ACCEPTED → COMPLETED. Also BLOCKED, FAILED, INTERRUPTED, CANCELLED. Changing a task's
 definition sends it back to PLANNED.
 
-Resource estimates and checkpoint requirements from the spec have no dedicated field.
+Spec §7 fields: `estimate` (free-form object, e.g. `{"minutes": 30, "context": "small"}`; stored and shown,
+not used for scheduling), `continuation_of` (id of the task this one continues), `resource_class`,
+`release: true` (a release checkpoint: needs the hosted CI gate, like `tier: 4`).
+
+Revalidation transitions: VERIFIED or AWAITING_APPROVAL → AWAITING_VERIFICATION when the exact checkpoint no
+longer matches its verification (orchestrator only).
