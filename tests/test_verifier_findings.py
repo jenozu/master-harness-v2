@@ -84,7 +84,9 @@ class VerifierFindings(Case):
 
     def test_d7_inputs_scoped_reuse_across_commits_does_not_loop(self):
         h = self.project([agent("A", ["a.txt"], ["r"]), agent("B", ["b.txt"], ["r"], depends_on=["A"])],
-                         {"r": {**command("README.md"), "inputs": ["README.md"]}})
+                         {"r": {**command("README.md"), "inputs": ["README.md"]}},
+                         config={"components": {"r": {"paths": ["README.md"], "checks": ["r"]},
+                                                "work": {"paths": ["a.txt", "b.txt"]}}})
         summary, _ = self.schedule(h)
         self.assertEqual(summary["outcome"], "complete", summary)
         self.assertEqual(h.store.one("SELECT COUNT(*) n FROM runs")["n"], 1, "second task reused the evidence")

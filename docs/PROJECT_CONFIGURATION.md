@@ -23,7 +23,7 @@ All in `<project>/.harness/`. Changing any of the three files requires `harness 
 
 `argv` (required list; no shells, no inline code), `purpose`, `cwd`, `timeout` (600), `expect` ([0]), `env`,
 `env_passthrough`, `network`, `modifies_files`, `requires_credentials`, `resources` (exclusive names),
-`outputs`, `inputs` (globs that bound evidence reuse), `pinned_files` (scripts that must match the control
+`outputs`, `inputs` (globs that narrow evidence reuse, only with a `components` map listing the command), `pinned_files` (scripts that must match the control
 copy), `retries` (only timeouts and infrastructure errors), `infra_exit_codes`, `tier`, `mandatory` (true),
 `platforms`, `repository`, `scope`, `resource_class` (`local`, `cpu-heavy`, `memory-heavy`, `exclusive`,
 `network`, `browser`, `database`), `verification_method` (`exit_code`), `pin_scripts` (true: the script a

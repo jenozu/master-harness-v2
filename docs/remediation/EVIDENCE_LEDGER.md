@@ -64,3 +64,9 @@ Lesson applied: test output is now always written to a file so a failure is neve
   gate reading the previous code SHA's checks), instead of re-running the matrix.
 - B-05 Split this repository's single `tests` command into per-area commands with components, so the harness
   can select test modules for itself (today every module imports `core`, so selection would gain little).
+
+## IM.02-R2 (2026-12-29)
+Evidence key policy v2 → v3 invalidates all earlier recorded evidence keys. Reused unchanged: QA.01 and QA.03
+acceptance, and QA02-F1/F4/F5 as verified in ROUND-02. Re-executed: only the reuse-related tests and the
+incremental benchmark (`final-corrections/EVIDENCE.md`, "IM.02-R2"). The earlier "B-03 file mode" backlog item
+was already closed by IM.02.

@@ -74,7 +74,7 @@
     "no acceptance granted",
     "no further audit round"
   ],
-  "next": "coordinator arranges correction-specific independent verification using README.md instructions",
+  "next": "coordinator arranges correction-specific verification of QA02-F2 and QA02-F3 only",
   "owner_decisions": {
     "D.01/IM.06": "approved and implemented: cryptography Ed25519, key format 2, docs/OWNER_KEY_MIGRATION.md",
     "D.02/IM.07": "approved; documented in docs/RELEASE_V2_0_RESTRICTIONS.md; isolation deferred to V2.1"
@@ -90,5 +90,33 @@
   "py310_fix": {
     "cause": "nested double quotes in an f-string (Python 3.12+ only)",
     "check": "py_compile of every tracked .py under Python 3.10.20; test_ci_multirepo_cli, test_owner_crypto, OwnerAuthorization on 3.10: 30 tests OK"
+  },
+  "im02_r2": {
+    "input": {
+      "branch": "audit/qa-02-efficiency",
+      "sha": "f8e9dd521838c5815706960fb036b1c878538b4b",
+      "report": "docs/reassessment/QA.02/ROUND-02"
+    },
+    "previous_checkpoint": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+    "corrected_awaiting_verification": [
+      "QA02-F2",
+      "QA02-F3"
+    ],
+    "evidence_key_policy": 3,
+    "behaviour_change": "no component map (or an incomplete one): scoped evidence is keyed on the whole tree",
+    "incremental_benchmark": {
+      "selected": 36,
+      "executed": 11,
+      "reused": 25,
+      "verification_seconds": 5.83,
+      "without_component_map": {
+        "executed": 36,
+        "reused": 0
+      }
+    },
+    "open_non_blocking": [
+      "QA02-N1 caveat on interrupted/retried attempt metrics"
+    ],
+    "hosted_ci": "see PR #1 description"
   }
 }

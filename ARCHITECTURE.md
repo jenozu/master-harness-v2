@@ -32,7 +32,7 @@ plan + manifest --owner trust--> state.db
    needs. `main` is never written. Tasks sharing files are serialised the same way.
 5. **Integration is a task.** A SCRIPT task depending on the others checks the combined tree at an exact
    commit, with no AI.
-6. **Evidence is keyed by content**: command definition, commit (or declared inputs plus lockfiles), platform,
+6. **Evidence is keyed by content**: command definition, commit (or, with a component map, declared inputs and dependencies), platform,
    Python version, passed-through variables. Tier 4 keys on the exact commit and runs every mandatory check.
 7. **Uncertainty widens.** Unknown impact selects everything; a dead worker is only assumed dead with proof.
 8. **JSON configuration, standard library only** — except `cryptography` for owner signing (owner decision D.01).

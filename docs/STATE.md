@@ -27,3 +27,8 @@ Do not redo verified work: every finding has a passing regression test listed in
 ## 2026-12-29 owner decisions
 - D.01/IM.06 implemented: owner signing on `cryptography` Ed25519 (key format 2; format 1 handover only). 180 tests OK locally.
 - D.02/IM.07: V2.0 is a restricted release (`docs/RELEASE_V2_0_RESTRICTIONS.md`); hardened isolation and non-blocking external waits are V2.1 items in `ROADMAP.md`.
+
+## 2026-12-29 IM.02-R2
+QA.01 and QA.03 passed correction verification; QA.02 said REVISE (F2, F3). Both are corrected on `build/v2`
+(evidence key policy v3) and await verification: `docs/remediation/final-corrections/` (register, evidence,
+`HANDOFF.json`). Without a component map, scoped evidence now counts the whole tree. No acceptance, no merge.

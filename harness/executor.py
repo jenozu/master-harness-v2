@@ -338,9 +338,9 @@ def evidence_key(project, command_id, checkpoints, worktrees, exact):
     return sha(parts)
 
 
-KEY_POLICY = 2  # v2 (IM.02): dependency closure, uncertain files, effective environment, toolchain, file modes
-# Files whose effect cannot be bounded by a path map (shared build/test/compiler configuration). With no
-# component map, a scoped command's key always covers them; with a map, every unmapped file counts as well.
+KEY_POLICY = 3  # v3 (IM.02-R2): missing/incomplete component maps count the whole tree; temp-dir variables count
+# Files whose effect cannot be bounded by a path map (shared build/test/compiler configuration): a scoped
+# command's key always covers them, as well as every unmapped non-documentation file.
 CONFIG_FILES = ["**/tsconfig*.json", "**/jsconfig*.json", "**/*.config.js", "**/*.config.cjs", "**/*.config.mjs",
                 "**/*.config.ts", "**/setup.cfg", "**/setup.py", "**/tox.ini", "**/pytest.ini", "**/conftest.py",
                 "**/.babelrc*", "**/.eslintrc*", "**/.npmrc", "**/.nvmrc", "**/.python-version", "**/*.toml",
@@ -362,7 +362,23 @@ def dependency_closure(project, command_id):
     return closure
 
 
-def relevant(project, command_id, path):
+def repo_components(project, repo):
+    """Components whose paths describe files of `repo`. With several repositories, a component that does not
+    name one is ambiguous, so it describes none."""
+    single = len(project.repos) == 1
+    return {n: c for n, c in project.components.items()
+            if c.get("repository") == repo or (single and not c.get("repository"))}
+
+
+def map_uncertain(project, command_id, repo):
+    """True when the component map cannot bound what this command reads in `repo` (QA02-F2): no map for the
+    repository, no component lists the command, or a component in its closure declares no paths."""
+    closure = dependency_closure(project, command_id)
+    return (not repo_components(project, repo) or not closure
+            or any(not project.components.get(n, {}).get("paths") for n in closure))
+
+
+def relevant(project, command_id, path, repo):
     """Does `path` belong in a scoped command's evidence key? Conservative: anything not provably unrelated."""
     from .ci import BROAD, DOCS
     command = project.commands[command_id]
@@ -371,9 +387,10 @@ def relevant(project, command_id, path):
         return True
     if any(path_match(path, g) for g in BROAD + CONFIG_FILES + project.ci.get("broad_paths", [])):
         return True
-    if not project.components:
-        return False  # declared inputs + shared configuration only (documented)
-    owners = [n for n, c in project.components.items() if any(path_match(path, g) for g in c.get("paths", []))]
+    if map_uncertain(project, command_id, repo):
+        return True  # dependency impact is unknown: fingerprint the whole tree
+    owners = [n for n, c in repo_components(project, repo).items()
+              if any(path_match(path, g) for g in c.get("paths", []))]
     if owners:
         return bool(set(owners) & dependency_closure(project, command_id))
     docs = project.ci.get("docs_paths", DOCS)
@@ -396,8 +413,9 @@ def environment_identity(project, command, cwd):
     """The effective execution environment a result depends on (QA02-F3): inherited variables the process
     actually receives, the command's own variables and passed-through values (hashed), isolation policy, and
     the identity of the executable and declared toolchain programs. Returns (parts, complete)."""
+    # A temp-dir variable the command sets itself replaces the inherited one, which then has no effect.
     inherited = {k: os.environ[k] for k in sorted(os.environ) if k.upper() in BASE_ENV
-                 and k.upper() not in ("TEMP", "TMP", "TMPDIR")}
+                 and not (k.upper() in ("TEMP", "TMP", "TMPDIR") and k in command["env"])}
     complete = True
     path_env = safe_path(os.environ.get("PATH", ""), [str(project.root)])
     exe = resolve(command, cwd, path_env) if Path(cwd).is_dir() else None
@@ -419,8 +437,17 @@ def environment_identity(project, command, cwd):
             "tools": tools}, complete
 
 
+def scope(project, command_id, repos, exact):
+    """How much of each checkout the evidence key covers."""
+    if exact:
+        return "exact-commit"
+    if project.commands[command_id]["inputs"] and not any(map_uncertain(project, command_id, r) for r in repos):
+        return "declared-inputs"
+    return "whole-tree"
+
+
 def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
-    """The evidence key's components (policy v2). With `digest`, each component is reduced to a short hash so it
+    """The evidence key's components (policy v3). With `digest`, each component is reduced to a short hash so it
     can be stored with a run and compared later to explain *why* evidence was invalidated."""
     command = project.commands[command_id]
     content = {}
@@ -432,7 +459,7 @@ def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
             content[repo] = gitops.tree(cwd, commit)
         else:
             files = gitops.tracked(cwd, commit, with_mode=True)
-            content[repo] = {p: b for p, b in files.items() if relevant(project, command_id, p)}
+            content[repo] = {p: b for p, b in files.items() if relevant(project, command_id, p, repo)}
     primary = worktrees.get(command["repository"]) or next(iter(worktrees.values()))
     env, complete = environment_identity(project, command, inside(primary, command["cwd"]))
     if not complete:  # unknown environment: never reusable (conservative fallback)
@@ -447,7 +474,7 @@ def key_parts(project, command_id, checkpoints, worktrees, exact, digest=True):
     out["env_parts"] = {k: sha(v)[:16] for k, v in env.items()}
     out["env_vars"] = env["inherited"]
     out["tools"] = env["tools"]
-    out["scope"] = "exact-commit" if exact else ("declared-inputs" if command["inputs"] else "whole-tree")
+    out["scope"] = scope(project, command_id, checkpoints, exact)
     out["content_files"] = {repo: (sorted(c) if isinstance(c, dict) else None) for repo, c in content.items()}
     return out
 

@@ -33,7 +33,9 @@ def build(tmp):
     tasks = [{"id": f"T{i}", "phase": "1", "type": "AGENT", "title": f"change {c}", "files": [f"{c}/**"],
               "verify": COMPONENTS, "depends_on": [f"T{i - 1}"] if i else []} for i, c in enumerate(COMPONENTS)]
     (root / ".harness").mkdir()
-    for name, body in {"project.json": {"schema_version": 1, "project_id": "bench"},
+    # Without a component map every change counts for every check, so reuse requires declaring one.
+    component_map = {c: {"paths": [f"{c}/**"], "checks": [c]} for c in COMPONENTS}
+    for name, body in {"project.json": {"schema_version": 1, "project_id": "bench", "components": component_map},
                        "commands.json": {"commands": commands},
                        "plan.json": {"phases": [{"id": "1"}], "tasks": tasks}}.items():
         (root / ".harness" / name).write_text(json.dumps(body))

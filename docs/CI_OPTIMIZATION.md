@@ -30,17 +30,23 @@ is identical; otherwise it runs and the reason is recorded, e.g. `relevant conte
   otherwise they say "unvalidated candidate" (QA02-F5).
 - Escalation: broad files (lockfiles, workflows, migrations, security paths), unmapped paths and missing
   components select every mandatory check; tier 4 and `--release` always do.
-- **Evidence key policy v2** (QA02-F1/F2/F3): a scoped command's key covers its `inputs`, the paths of every
-  component that runs it and their transitive `depends_on` closure, every unmapped file, shared build/test
-  configuration (`tsconfig.json`, `*.toml`, `*.cfg`, `conftest.py`, …), lockfiles and file modes; plus the
-  effective environment (inherited variables such as `LANG` and `PATH`, command env, passthrough values,
-  isolation policy) and the identity of the executable and of programs listed in the command's `toolchain`.
-  A toolchain program that cannot be identified makes the evidence non-reusable. Keys from policy v1 are
-  never reused. Only files owned by components outside the closure, and documentation, are excluded.
-- Measured example (`python benchmarks/incremental.py`, six components, 0.4 s per check, policy v2): six
-  verifications selected 36 checks, executed 11 and reused 25; 5.96 s of verification calls against 14.4 s of
-  check time if all had run. Seconds exclude verification-checkout creation and wider orchestration; they are
-  not end-to-end resource consumption (synthetic project; no token or cost figures).
+- **Evidence key policy v3** (QA02-F1/F2/F3): a scoped command's key covers its `inputs`, the paths of every
+  component that runs it and their transitive `depends_on` closure, every unmapped non-documentation file,
+  shared build/test configuration (`tsconfig.json`, `*.toml`, `*.cfg`, `conftest.py`, …), lockfiles and file
+  modes; plus the effective environment (inherited variables such as `LANG`, `PATH`, `TEMP`, `TMP` and
+  `TMPDIR`, command env, passthrough values, isolation policy) and the identity of the executable and of
+  programs listed in the command's `toolchain`. A toolchain program that cannot be identified makes the
+  evidence non-reusable. Keys from older policies are never reused.
+- **Missing or incomplete component maps** count the whole tree: no component describes the repository, no
+  component lists the command, or a component in its closure declares no `paths`. With several repositories,
+  a component must name its `repository` to scope anything. So reuse across commits needs a component map;
+  without one, evidence is reused only while the whole tree is unchanged. A `depends_on` edge left out of an
+  otherwise complete map cannot be detected.
+- Measured example (`python benchmarks/incremental.py`, six mapped components, 0.4 s per check, policy v3):
+  six verifications selected 36 checks, executed 11 and reused 25; 5.83 s of verification calls against 14.4 s
+  of check time if all had run. The same script without its component map executed all 36 (17.6 s). Seconds
+  exclude verification-checkout creation and wider orchestration; they are not end-to-end resource consumption
+  (synthetic project; no token or cost figures).
 
 ## Release plan (COR-10)
 `harness ci plan --release` ignores the caller's base: the diff is taken from the merge-base with the

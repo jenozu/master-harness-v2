@@ -21,7 +21,11 @@ class Incremental(Case):
     CMDS = {"api": {**command("api/a.py"), "inputs": ["api/**"]},
             "web": {**command("web/b.js"), "inputs": ["web/**"]}}
 
+    MAP = {"components": {"api": {"paths": ["api/**"], "checks": ["api"]},
+                          "web": {"paths": ["web/**"], "checks": ["web"]}}}
+
     def setup_project(self, tasks=(), config=None):
+        config = self.MAP if config is None else config  # scoped reuse across commits needs a component map
         h = self.project(list(tasks), self.CMDS, files=self.FILES, config=config)
         return h
 

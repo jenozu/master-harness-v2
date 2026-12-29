@@ -11,5 +11,7 @@ No AI is involved. `harness checks run [ids…]` runs approved commands against 
 - Reuse requires: same command definition, same content (commit tree, or `inputs` plus lockfiles; the exact
   commit for tier 4), same platform, Python version and passed variables, clean tree, intact logs.
   `modifies_files` commands are never reused. `--no-reuse` forces execution.
-- Declare `inputs` only if the command truly reads nothing else, or a stale pass can be reused.
-- Versions of tools other than Python are not part of the key; after upgrading one, use `--no-reuse`.
+- `inputs` narrows reuse only with a component map that lists the command (see CI_OPTIMIZATION); otherwise the
+  whole tree counts. An incorrect map (for example a missing `depends_on`) can still allow a stale pass.
+- Of other programs, only the executable and those listed in `toolchain` are part of the key; after upgrading an
+  unlisted one, use `--no-reuse`.

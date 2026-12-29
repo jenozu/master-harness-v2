@@ -95,6 +95,7 @@
     "O-04 real-provider trial (Claude Code, Codex)",
     "O-05 final acceptance"
   ],
+  "latest_corrections": "IM.02-R2 (QA02-F2/F3), awaiting verification: final-corrections/HANDOFF.json",
   "owner_acceptance": false,
   "merged": false,
   "provider_activated": false,

@@ -80,3 +80,17 @@ Each additional hosted run is justified by the failure in the row above it; no r
   and a new runtime dependency is a mandatory release change. Result: `python -m unittest discover -s tests`
   ran 180 tests in 61.7 s, **OK** (Linux, Python 3.13, cryptography 50.0.1).
 - **Not executed:** no hosted re-run was requested; the final push triggers one, which was checked once.
+
+## IM.02-R2 (residual QA02-F2/F3)
+Local, Linux. Only directly affected tests and the existing benchmark; no full suite, no new audit.
+
+| Step | Result |
+|---|---|
+| `IM02Incremental`, `IM01Acceptance.test_qa02_f4_*`, `test_incremental`, `test_execution` after the fix, before fixture updates (34 tests) | 3 failures, all tests that expected reuse with no component map; maps added |
+| Same plus `test_adversarial_integrity.Evidence` and the D7 reuse test (38 tests, Python 3.13) | OK |
+| `IM02Incremental`, `test_ci_multirepo_cli`, `test_adversarial_recovery`, `test_recovery_security`, `test_verifier_round2`, `ReleasePlan` (57 tests, Python 3.13) | OK |
+| `IM02Incremental`, `test_incremental`, `test_execution` on Python 3.10.20 (33 tests) | OK |
+| Benchmark as it was (no component map) | 36 selected, 36 executed, 0 reused, 17.6 s |
+| Benchmark with its component map (`benchmark-incremental-im02-r2.json`) | 36 selected, 11 executed, 25 reused, 5.83 s |
+
+Hosted CI: one run on the pushed commit; its URL is in the PR #1 description.

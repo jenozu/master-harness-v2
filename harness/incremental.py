@@ -10,7 +10,7 @@ import json
 import time
 
 from . import ci, gitops, graph
-from .executor import evidence_key, key_parts
+from .executor import evidence_key, key_parts, relevant, scope
 from .util import HarnessError
 
 PART_REASONS = {"closure": "component dependency map changed",
@@ -37,7 +37,7 @@ def decide(h, command_id, trees, exact=False):
     if prior:
         return {"command": command_id, "decision": "reuse", "prior_run": prior["id"],
                 "reasons": [f"run-{prior['id']:06d} has the same evidence key "
-                            f"({_scope(h, command_id, exact)}); logs and digest intact"]}
+                            f"({scope(h.project, command_id, trees, exact).replace('-', ' ')}); logs and digest intact"]}
     last = _latest_pass(h, command_id)
     if last is None:
         return {"command": command_id, "decision": "run", "prior_run": None, "reasons": ["no earlier pass"]}
@@ -75,10 +75,6 @@ def decide(h, command_id, trees, exact=False):
             "reasons": reasons or ["evidence key differs"]}
 
 
-def _scope(h, cid, exact):
-    return "exact commit" if exact else ("declared inputs" if h.project.commands[cid]["inputs"] else "whole tree")
-
-
 def _files(h, run, checkpoints, trees, part, cid):
     if part != "content":
         return ""
@@ -87,13 +83,12 @@ def _files(h, run, checkpoints, trees, part, cid):
     for repo, sha in checkpoints.items():
         if repo in old and old[repo] != sha:
             try:
-                changed += gitops.changed_files(trees[repo], old[repo], sha)
+                files = gitops.changed_files(trees[repo], old[repo], sha)
             except HarnessError:
                 return ": diff unavailable"
-    command = h.project.commands[cid]
-    if command["inputs"]:
-        from .executor import relevant
-        changed = [f for f in changed if relevant(h.project, cid, f)]
+            if h.project.commands[cid]["inputs"]:
+                files = [f for f in files if relevant(h.project, cid, f, repo)]
+            changed += files
     return (": " + ", ".join(changed[:10]) + (" …" if len(changed) > 10 else "")) if changed else ""
 
 

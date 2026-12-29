@@ -27,6 +27,22 @@ Status: ✅ corrected and regression-tested · 📄 documentation corrected · �
 | QA03-F04 V1 converter drops prerequisites | HIGH, release-blocking for migration | IM.05 | `discover.py` (`plan_from_v1`) | `test_qa03_f04_done_cancelled_and_missing_prerequisites_block_dependents`; updated `test_migration_v1` | done, cancelled and missing prerequisites become blocking HUMAN placeholders with the same id; listed separately; dependents never dispatch before resolution | ✅ |
 | QA03-F05 phase cycles through empty phases | MEDIUM, mandatory spec deficiency | IM.05 | `graph.py` (`validate_graph`, `edges`), `config.py` (duplicate phase ids) | `test_qa03_f05_phase_cycle_through_an_empty_phase_is_rejected`, `test_qa03_f05_ordering_passes_through_an_empty_phase` | phase DAG validated independently (self-cycles, empty-phase cycles, duplicates); ordering is transitive through empty phases | ✅ |
 
+## IM.02-R2: residual corrections after QA.02 ROUND-02 (2026-12-29)
+Input: `audit/qa-02-efficiency` @ `f8e9dd5`, `docs/reassessment/QA.02/ROUND-02/`, audited at `46401cf`.
+The IM.02 rows above for F2 and F3 were only partially resolved; these rows complete them.
+
+| Finding | Source files changed | Regression tests | Acceptance criterion | Status |
+|---|---|---|---|---|
+| QA02-F2 missing/incomplete map allows stale reuse | `executor.py` (`map_uncertain`, `repo_components`, `relevant`, `scope`, `KEY_POLICY=3`), `incremental.py` | `test_qa02_f2_missing_map_never_retains_a_stale_consumer_pass`, `…_incomplete_map_counts_the_whole_tree`, `…_a_map_of_one_repository_does_not_scope_another`; kept: `…_unrelated_component_and_docs_changes_still_reuse` | uncertain dependency impact counts the whole tree; mapped unaffected components still reuse | ✅ corrected, awaiting verification |
+| QA02-F3 temp-directory variables not fingerprinted | `executor.py` (`environment_identity`) | `test_qa02_f3_inherited_temp_directories_are_part_of_the_evidence`, `…_temp_directory_set_by_the_command_ignores_the_inherited_one` | a changed effective `TEMP`/`TMP`/`TMPDIR` invalidates; an identical one reuses | ✅ corrected, awaiting verification |
+
+**Behaviour change:** a project with no component map no longer reuses scoped evidence across changed trees.
+`test_qa02_f2_config_files_count_without_a_component_map`, which expected that reuse, was replaced. Three older
+tests and the benchmark now declare a component map; their assertions are unchanged.
+
+QA02-N1: the benchmark link is now a clickable relative link. The caveat on interrupted and retried attempt
+metrics remains open (non-blocking).
+
 ## Dependencies between packages
 IM.01 uses IM.02's evidence (revalidation) unchanged in interface; IM.04's reservation wraps `run_checks`,
 which IM.02's metrics measure; IM.03 and IM.05 are independent. Changes were batched into one implementation

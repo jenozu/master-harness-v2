@@ -160,16 +160,91 @@ class IM02Incremental(Case):
         decisions = {d["command"]: d["decision"] for d in incremental.plan(h, ["shared", "api", "web"], trees)["decisions"]}
         self.assertEqual(decisions, {"shared": "reuse", "api": "reuse", "web": "run"})
 
-    def test_qa02_f2_config_files_count_without_a_component_map(self):
+    def test_qa02_f2_missing_map_never_retains_a_stale_consumer_pass(self):
+        from harness import ci, incremental
+        h = self.project([], {"api": command("shared/x.py", "api/x.py", inputs=["api/**"])},
+                         files={"shared/x.py": "ok", "api/x.py": "ok"})
+        trees = {"main": self.root}
+        h.run_checks(["api"], trees, checkout="verification")
+        self.assertEqual(incremental.decide(h, "api", trees)["decision"], "reuse", "identical tree")
+        base = gitops.rev(self.root)
+        commit(self.root, {"shared/x.py": "BUG"})
+        self.assertTrue(ci.plan(h.project, h.store, base)["conservative_reasons"])
+        decision = incremental.decide(h, "api", trees)
+        self.assertEqual(decision["decision"], "run")
+        self.assertIn("shared/x.py", " ".join(decision["reasons"]))
+        cached = h.run_checks(["api"], trees, checkout="verification")[0]
+        self.assertFalse(cached["reused"])
+        self.assertEqual(cached["status"], "FAILED")
+
+    def test_qa02_f2_incomplete_map_counts_the_whole_tree(self):
         from harness import incremental
-        h = self.project([], {"t": command("src/x.py", inputs=["src/**"])},
-                         files={"src/x.py": "ok", "tsconfig.json": "{}", "other/y.py": "1"})
+        cmds = {"api": command("shared/x.py", "api/x.py", inputs=["api/**"])}
+        web = {"paths": ["shared/**"], "checks": []}
+        maps = {"command in no component": {"shared": web},
+                "component without paths": {"api": {"checks": ["api"]}, "shared": web}}
+        for label, components in maps.items():
+            with self.subTest(label):
+                h = self.project([], cmds, config={"components": components},
+                                 files={"shared/x.py": "ok", "api/x.py": "ok"})
+                trees = {"main": self.root}
+                h.run_checks(["api"], trees, checkout="verification")
+                commit(self.root, {"shared/x.py": "BUG"})
+                self.assertEqual(incremental.decide(h, "api", trees)["decision"], "run")
+                self.tearDown()
+                self.setUp()
+
+    def test_qa02_f2_a_map_of_one_repository_does_not_scope_another(self):
+        from harness import incremental
+        from support import init_repo
+        lib = self.tmp / "lib"
+        init_repo(lib, {"shared/x.py": "ok"})
+        config = {"repositories": {"main": {"path": "."}, "lib": {"path": str(lib)}},
+                  "components": {"api": {"repository": "main", "paths": ["api/**"], "checks": ["api"]},
+                                 "shared": {"paths": ["shared/**"]}}}  # names no repository: ambiguous
+        h = self.project([], {"api": command("api/x.py", inputs=["api/**"], repository="main")},
+                         config=config, files={"api/x.py": "ok"})
+        trees = {"main": self.root, "lib": lib}
+        h.run_checks(["api"], trees, checkout="verification")
+        self.assertEqual(incremental.decide(h, "api", trees)["decision"], "reuse")
+        commit(lib, {"shared/x.py": "changed"})
+        self.assertEqual(incremental.decide(h, "api", trees)["decision"], "run")
+
+    def test_qa02_f3_inherited_temp_directories_are_part_of_the_evidence(self):
+        import os
+        from unittest import mock
+        from harness import incremental
+        for var in ("TEMP", "TMP", "TMPDIR"):
+            with self.subTest(var):
+                stable, changed = self.tmp / "stable", self.tmp / "changed"
+                stable.mkdir()
+                changed.mkdir()
+                script = f"import os, sys\nsys.exit(0 if os.environ.get('{var}') == {str(stable)!r} else 1)\n"
+                with mock.patch.dict(os.environ, {var: str(stable)}):
+                    h = self.project([], {"env": {"argv": ["{python}", "env.py"], "inputs": ["src/**"]}},
+                                     files={"src/x.py": "ok", "env.py": script})
+                    trees = {"main": self.root}
+                    self.assertEqual(h.run_checks(["env"], trees, checkout="verification")[0]["status"], "PASSED")
+                    os.environ[var] = str(changed)
+                    decision = incremental.decide(h, "env", trees)
+                    self.assertEqual(decision["decision"], "run")
+                    self.assertIn(var, " ".join(decision["reasons"]))
+                    self.assertEqual(h.run_checks(["env"], trees, checkout="verification")[0]["status"], "FAILED")
+                    os.environ[var] = str(stable)
+                    self.assertTrue(h.run_checks(["env"], trees, checkout="verification")[0]["reused"])
+                self.tearDown()
+                self.setUp()
+
+    def test_qa02_f3_temp_directory_set_by_the_command_ignores_the_inherited_one(self):
+        import os
+        from unittest import mock
+        from harness import incremental
+        h = self.project([], {"t": command("src/x.py", inputs=["src/**"], env={"TMPDIR": str(self.tmp)})},
+                         files={"src/x.py": "ok"})
         trees = {"main": self.root}
         h.run_checks(["t"], trees, checkout="verification")
-        commit(self.root, {"other/y.py": "2"})
-        self.assertEqual(incremental.decide(h, "t", trees)["decision"], "reuse", "declared inputs still scope")
-        commit(self.root, {"tsconfig.json": '{"x": 1}'})
-        self.assertEqual(incremental.decide(h, "t", trees)["decision"], "run")
+        with mock.patch.dict(os.environ, {"TMPDIR": str(self.tmp / "elsewhere")}):
+            self.assertEqual(incremental.decide(h, "t", trees)["decision"], "reuse")
 
     def test_qa02_f3_inherited_locale_is_part_of_the_evidence(self):
         import os
@@ -229,7 +304,7 @@ class IM02Incremental(Case):
         from unittest import mock
         from harness import executor, incremental
         h, trees = self.chain()
-        with mock.patch.object(executor, "KEY_POLICY", 3):
+        with mock.patch.object(executor, "KEY_POLICY", executor.KEY_POLICY + 1):
             d = incremental.decide(h, "api", trees)
         self.assertEqual(d["decision"], "run")
         self.assertIn("policy changed", d["reasons"][0])

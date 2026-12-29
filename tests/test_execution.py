@@ -8,7 +8,7 @@ from harness.util import Refused
 
 
 class Execution(Case):
-    def setup_project(self, **commands):
+    def setup_project(self, config=None, **commands):
         base = {
             "good": command("README.md", inputs=["README.md", "check.py"]),
             "bad": command("missing.txt"),
@@ -18,7 +18,7 @@ class Execution(Case):
             **commands,
         }
         return self.project(
-            [agent("A", ["a.txt"], ["good"])], base,
+            [agent("A", ["a.txt"], ["good"])], base, config=config,
             files={"slow.py": "import time; time.sleep(30)\n",
                    "leak.py": "import os\nprint('value', os.environ['HV2_TEST_SECRET'])\n"
                               "print('token=abcdefgh12345678')\nprint('OTHER', os.environ.get('HV2_OTHER'))\n"})
@@ -88,7 +88,9 @@ class Execution(Case):
         self.assertEqual(h.states()["A"], "BLOCKED")
 
     def test_reuse_only_while_inputs_match_and_logs_are_intact(self):
-        h = self.setup_project()
+        h = self.setup_project(config={"components": {  # the map is what proves unrelated.txt is unrelated
+            "good": {"paths": ["README.md", "check.py"], "checks": ["good"]},
+            "other": {"paths": ["unrelated.txt"]}}})
         first = h.executor.run("good", self.trees(), checkout="verification")
         second = h.executor.run("good", self.trees(), checkout="verification")
         self.assertTrue(second["reused"])
