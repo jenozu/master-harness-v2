@@ -32,6 +32,9 @@ FI-01 to FI-08 keep their numbers.
 | Agent Profiler | `231804f` (`planning/pl-00-02-local-discovery`) | Planning only; no application code; step waiting on owner |
 | Haystack, Otari, Context7, Thunderbolt | Public pages, 2026-12-30 | Documentation and announcements; nothing installed or tested |
 
+The Haystack evaluation and evaluator pages, Context7 pricing and Thunderbolt were seen only as search
+excerpts, not read in full. Check them before relying on those details.
+
 ## Claims and how they were checked
 
 **Checked while writing**
