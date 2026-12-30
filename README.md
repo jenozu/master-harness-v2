@@ -239,6 +239,26 @@ flowchart TB
 | V2.1 | Hardened isolation, macOS, non-blocking external waits | Approved commitments |
 | Research | Context7 grounding, Rust engine, Otari gateway, Haystack-inspired pipelines, benchmark suite | Candidates; no version assigned |
 | Platform | Domain-independent core, agent factory, general runtime, RAG, SDK and protocols, PRD-driven execution | Confirmed vision; conceptual, no version assigned |
+| Methodology | [Adaptive Development Methodology Engine](docs/FUTURE_IMPLEMENTATIONS.md#fi-14-adaptive-development-methodology-engine) | Proposed research and development; no version assigned |
+
+All of these remain proposals. The current priority is V2.0 Windows desktop acceptance, real-provider testing
+and final release verification.
+
+### Proposed: process proportional to risk
+
+The **Adaptive Development Methodology Engine** would keep Master Harness from adding needless administration:
+**maximum useful output with minimum necessary process, without compromising correctness, security or
+reliability.** It is not implemented.
+
+- Lightweight, standard, high-assurance and infrastructure-critical execution profiles, chosen by risk per
+  component rather than applying maximum rigor to a whole project.
+- Early working prototypes, then bounded vertical slices, with automatic progression between authorized
+  assignments.
+- Targeted verification and evidence reuse; critical defects fixed at once, lesser ones batched.
+- Minimal, automatically maintained documentation, and escalation only for material blockers, security
+  concerns or out-of-scope decisions.
+- Reviews and release checks consolidated and sized to risk, with overhead, retries, redundant verification
+  and owner interventions measured.
 
 ## Documentation
 

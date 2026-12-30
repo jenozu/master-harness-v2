@@ -29,6 +29,7 @@ benchmarks do.
 | Resource utilization | Wall, active and idle time; peak memory | Contended resources |
 | Token and cost efficiency | Totals per successful task, **only where observable** | Pinned-model task corpus |
 | Autonomous execution | Human interventions per run, by type | Multi-phase assignment |
+| Process overhead | Administrative time, unnecessary retries and redundant checks per accepted task | Same work under different [execution profiles](../FUTURE_IMPLEMENTATIONS.md#fi-14-adaptive-development-methodology-engine) |
 | Security and authorization | Unauthorized actions prevented | Injection, scope escape, approval forgery |
 | Requirements compliance | Requirements with a passing check | PRD with hidden acceptance tests |
 | Deliverable quality | Independent rubric score, blinded | Reports, features, automations |
