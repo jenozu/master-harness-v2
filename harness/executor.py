@@ -11,7 +11,9 @@ Remediation (SEC-03, SEC-05, SEC-07, COR-07, COR-11):
 - high-risk commands (network or credentials) need an owner authorization for that command id;
 - each finished run carries a digest that is also written to the hash-chained event log;
 - the child process group is recorded before waiting, and restart recovery never marks a run whose
-  group is still alive as finished.
+  group is still alive as finished;
+- a newer clean run that failed or timed out on the same inputs withdraws an older pass from reuse and from
+  acceptance; both records are kept.
 """
 import json
 import os
@@ -585,9 +587,11 @@ class Executor:
         checkpoints = {repo: gitops.rev(path) for repo, path in worktrees.items()}
         dirty = any(gitops.dirty_files(path) for path in worktrees.values())
         key = evidence_key(self.project, command_id, checkpoints, worktrees, exact)
+        # The same inputs whatever the scope: lets a failure in one scope withdraw a pass recorded in another.
+        self._inputs_key = evidence_key(self.project, command_id, checkpoints, worktrees, False) if exact else key
         self._parts = key_parts(self.project, command_id, checkpoints, worktrees, exact)
         if reuse and not dirty and not command["modifies_files"] and checkout == "verification":
-            prior = self.reusable(key)
+            prior = self.reusable(key, self._inputs_key)
             if prior:
                 self.store.event("evidence_reused", task_id=task_id, run=prior["id"], command=command_id,
                                  checkpoints=checkpoints)
@@ -605,7 +609,7 @@ class Executor:
               exe, forbidden, checkout="other"):
         started = iso()
         record = {"argv": command["argv"], "cwd": command["cwd"], "attempt": attempt, "checkout": checkout,
-                  "key_parts": getattr(self, "_parts", None),
+                  "key_parts": getattr(self, "_parts", None), "inputs_key": getattr(self, "_inputs_key", None),
                   "definition": definition_hash(command), "platform": platform.platform(),
                   "python": platform.python_version(), "executable": exe}
         with self.store.tx() as c:
@@ -718,13 +722,34 @@ class Executor:
         row["reused"] = False
         return row
 
-    def reusable(self, key):
-        """The newest clean PASSED run with this key whose logs and digest are still intact."""
+    def newest_failure(self, command_id, keys, after=0):
+        """The newest clean run of `command_id` after run `after` that FAILED or timed out on inputs named by
+        any of `keys`. Runs from any checkout count: only a pass needs a clean harness checkout. Runs with no
+        verdict on the code (infrastructure error, cancelled, interrupted) and runs on uncommitted changes
+        do not count. Deliberately not integrity-filtered: doubt about a failure must not restore a pass."""
+        keys = {k for k in keys if k}
+        for row in self.store.all("SELECT id,key,status,record FROM runs WHERE command_id=? AND id>? AND dirty=0 "
+                                  "AND status IN ('FAILED','TIMEOUT') ORDER BY id DESC", command_id, after):
+            if row["key"] in keys or json.loads(row["record"]).get("inputs_key") in keys:
+                return row
+        return None
+
+    def superseded_by(self, row, inputs_key=None):
+        """The newer failure that withdraws the passing run `row`, or None. The run itself stays on record."""
+        record = row["record"] if isinstance(row["record"], dict) else json.loads(row["record"])
+        return self.newest_failure(row["command_id"], (row["key"], record.get("inputs_key"), inputs_key),
+                                   after=row["id"])
+
+    def reusable(self, key, inputs_key=None):
+        """The newest clean PASSED run with this key whose logs and digest are still intact and which no newer
+        failure on the same inputs has superseded. The planner and the executor both decide through here."""
         for row in self.store.all("SELECT * FROM runs WHERE key=? AND status='PASSED' AND dirty=0 "
                                   "ORDER BY id DESC", key):
             if json.loads(row["record"]).get("checkout") != "verification":
                 continue  # NEW-4: only runs in a clean harness checkout of the commit can stand in for a check
             if self.untampered(row) and self.logs_intact(row):
+                if self.superseded_by(row, inputs_key):
+                    return None  # an even older pass is no better evidence than this one
                 row["record"] = json.loads(row["record"])
                 return row
         return None

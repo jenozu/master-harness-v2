@@ -103,13 +103,15 @@ def plan(project, store, base, head="HEAD", repo=None, tier=2, files=None, cwd=N
     for cid, reason in selected.items():
         key = evidence_key(project, cid, {repo: head_sha}, {repo: cwd}, exact=tier >= 4)
         # QA02-F5: only evidence that passes the same validation actual execution uses is called applicable.
-        valid = validator.reusable(key)
+        inputs_key = evidence_key(project, cid, {repo: head_sha}, {repo: cwd}, False) if tier >= 4 else key
+        valid = validator.reusable(key, inputs_key)
         if valid:
             evidence = f"run-{valid['id']:06d} applies (validated: clean harness checkout, digest, logs)"
         else:
             raw = store.one("SELECT id FROM runs WHERE key=? AND status='PASSED' ORDER BY id DESC", key)
             evidence = (f"must run (run-{raw['id']:06d} has the same key but is an unvalidated candidate: "
-                        "not from a clean checkout, dirty, or its digest/logs do not verify)") if raw else "must run"
+                        "not from a clean checkout, dirty, superseded by a newer failure, or its digest/logs do not "
+                        "verify)") if raw else "must run"
         checks.append({"command": cid, "reason": reason, "tier": tier, "evidence": evidence,
                        "evidence_validated": bool(valid)})
     hosted = cfg.get("required_hosted_checks", [])

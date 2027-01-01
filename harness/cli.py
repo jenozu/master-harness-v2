@@ -182,6 +182,9 @@ def cmd_status(a, h):
     v = s["verified_completion"]
     print(f"{s['project']}: {v['completed']}/{v['total']} accepted, {s['implemented_not_accepted']} awaiting "
           f"acceptance{', PAUSED' if s['paused'] else ''}{'' if s['trusted'] else ', CONFIG NOT TRUSTED'}")
+    if s["accepted_but_unproven_now"]:
+        print(f"  note: accepted earlier, but not verified for the current checkout: "
+              f"{', '.join(s['accepted_but_unproven_now'])} (`harness checks plan TASK` says why)")
     for pid, p in s["phases"].items():
         print(f"  phase {pid} {p['name']}: {p['status']} ({p['completed']}/{p['total']})")
     for t in s["tasks"]:
@@ -291,16 +294,8 @@ def cmd_checks(a, h):
     if a.action == "plan":
         if not a.names:
             return emit(a, {c: d["argv"] for c, d in h.project.commands.items()})
-        task = h.task(a.names[0])
-        out = {"task": task["id"], "declared": task["spec"]["verify"]}
-        if task["head_sha"] and task["worktree"]:
-            from . import incremental
-            trees = h.checkpoints_for(task["id"], create=False)
-            commands = h.required_checks(task["id"], task["spec"], trees)
-            out["incremental"] = incremental.plan(h, commands, trees, exact=task["spec"]["tier"] >= 4)
-        if task["head_sha"] and h.project.components:
-            out["impact"] = ci.plan(h.project, h.store, task["base_sha"], task["head_sha"],
-                                    task["spec"]["repository"], cwd=task["worktree"])
+        from . import incremental
+        out = incremental.task_plan(h, a.names[0])
         return emit(a, out)
     names = a.names or [c for c, d in h.project.commands.items() if d["mandatory"]]
     unknown = [n for n in names if n not in h.project.commands]
@@ -309,9 +304,11 @@ def cmd_checks(a, h):
     trees = {r: h.project.repo_path(r) for r in h.project.repos}
     results = h.run_checks(names, trees, exact=a.exact, reuse=not a.no_reuse)
     verdict = aggregate(results)
-    lines = [f"{r['command_id']}: {r['status']}{' (reused)' if r['reused'] else ''}" for r in results]
+    heads = {r: gitops.rev(p) for r, p in trees.items()}
+    lines = [f"tested current checkout: {', '.join(f'{r}@{s[:12]}' for r, s in heads.items())}"]
+    lines += [f"{r['command_id']}: {r['status']}{' (reused)' if r['reused'] else ''}" for r in results]
     lines += [h.executor.excerpt(r) for r in results if r["status"] not in ("PASSED", "SKIPPED")]
-    emit(a, {"aggregate": verdict, "results": [{k: r.get(k) for k in ("command_id", "status", "id", "reused")}
+    emit(a, {"aggregate": verdict, "checkpoints": heads, "results": [{k: r.get(k) for k in ("command_id", "status", "id", "reused")}
                                                for r in results]}, "\n".join(lines + [f"aggregate: {verdict}"]))
     return EXIT_OK if verdict == "PASSED" else EXIT_BLOCKED if verdict == "INCOMPLETE" else EXIT_FAIL
 

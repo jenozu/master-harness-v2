@@ -42,7 +42,9 @@ def render(h):
         f"{'trusted' if s['trusted'] else 'NOT trusted'} · owner key {html.escape(h.owner.fingerprint() or 'unbound')}"
         f" · generated {html.escape(s['generated'][:19])}Z</p>",
         f"<p><b>Verified and accepted: {done} of {total}</b> · implemented but not yet accepted: "
-        f"{s['implemented_not_accepted']}</p><div class=bar><i style='width:{100 * done / max(total, 1):.0f}%'></i></div>",
+        f"{s['implemented_not_accepted']}"
+        f"{' · <b>accepted but not verified for the current checkout: ' + html.escape(', '.join(s['accepted_but_unproven_now'])) + '</b>' if s['accepted_but_unproven_now'] else ''}"
+        f"</p><div class=bar><i style='width:{100 * done / max(total, 1):.0f}%'></i></div>",
         _table("Decisions needed from you", s["approvals"], ["id", "task_id", "operation", "reason", "checkpoint"],
                "Nothing is waiting on you."),
         _table("Phases", phases, ["phase", "name", "status", "completed", "total"]),

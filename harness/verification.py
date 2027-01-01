@@ -54,6 +54,10 @@ class EvidenceValidator:
         from .executor import definition_hash
         if command is None or record.get("definition") != definition_hash(command):
             out.append(f"run-{run['id']:06d} used a command definition that is no longer trusted")
+        failed = ex.superseded_by(run)
+        if failed:
+            out.append(f"run-{run['id']:06d} is superseded: run-{failed['id']:06d} {failed['status']} later on "
+                       "the same inputs")
         raw = dict(run, record=canonical(record))
         if not ex.untampered(raw):
             out.append(f"run-{run['id']:06d} record does not match its recorded digest")

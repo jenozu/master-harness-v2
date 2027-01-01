@@ -11,6 +11,10 @@ pushes.
 
 **Scope:** V2.0 is restricted (D.02) and supports Windows and Linux (D.03). macOS and hardened isolation are V2.1.
 
+**IM.08 (Windows acceptance correction):** older passing evidence could be reused after a newer failure, and a
+completed task's plan described its candidate worktree without saying so. Fixed on `build/v2`; see
+`docs/remediation/release-preparation/IM08_HANDOFF.md`. The owner's Windows retest is pending.
+
 ## Next
 1. Confirm hosted `required` is green at the PR head SHA.
 2. Owner: enable branch protection on `main` with the `required` check (it was not protected when checked).

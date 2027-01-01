@@ -18,7 +18,18 @@ verification checkouts count) and its integrity (row digest, log hashes). A chec
 is identical; otherwise it runs and the reason is recorded, e.g. `relevant content changed: web/b.js`,
 `command definition changed`, `Python version differs`, `earlier evidence is corrupted`.
 
-- `harness checks plan <task>` shows the decisions before running anything.
+- **A newer failure withdraws an older pass.** A later clean run that FAILED or timed out on the same inputs, in
+  any checkout and either evidence scope, stops reuse of the earlier pass and blocks acceptance that relies on
+  it, until a newer verification pass exists. Infrastructure errors, cancellations, interruptions and runs on
+  uncommitted changes are not verdicts on the committed inputs and do not count. No record is altered.
+- `harness checks plan <task>` shows the decisions before running anything, and names the commit it evaluated.
+  An unfinished task is planned against its candidate worktree. A completed task is planned against the
+  repository's current checkout, with its accepted commit and runs listed as history. `checks run` tests the
+  current checkout.
+- **Accepted is not the same as verified now.** `status` and the dashboard list completed tasks whose mandatory
+  checks have no applicable pass for the current checkout. `checks run` never creates reusable evidence and
+  `checks verify` refuses a completed task: the note clears when the checkout again matches verified inputs, or
+  when a new task verifies the newer commit.
 - Each verification records a `verification_metrics` event: checks available, selected, executed, reused,
   skipped/refused, evidence invalidated with reasons, seconds; `harness metrics` totals them. Reused results
   are always marked reused, never reported as newly executed.

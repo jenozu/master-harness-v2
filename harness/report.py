@@ -8,6 +8,8 @@ ACTIVE = ("CLAIMED", "RUNNING", "IMPLEMENTED", "AWAITING_VERIFICATION", "VERIFYI
 
 
 def status(h):
+    from . import incremental
+    unproven = incremental.unproven_acceptances(h)
     rows = {r["id"]: r for r in h.store.all("SELECT * FROM tasks")}
     phases = {}
     for pid, p in h.project.phases.items():
@@ -33,11 +35,12 @@ def status(h):
         tasks.append({"id": tid, "title": spec["title"], "type": spec["type"], "phase": spec["phase"],
                       "state": row["state"], "depends_on": list(graph.edges(h.project, tid)),
                       "branch": row["branch"], "base_sha": row["base_sha"], "head_sha": row["head_sha"],
-                      "note": row["note"]})
+                      "note": row["note"], "unproven_now": unproven.get(tid, [])})
     return {
         "project": h.project.id, "generated": iso(), "trusted": h.trusted(),
         "paused": bool(h.store.get_meta("paused")),
         "verified_completion": {"completed": live.count("COMPLETED"), "total": len(live)},
+        "accepted_but_unproven_now": sorted(unproven),
         "implemented_not_accepted": sum(graph.LEVEL.get(s, 0) in (1, 2) for s in live),
         "phases": phases, "tasks": tasks,
         "agents": h.store.all("SELECT task_id,agent_id,role,status,branch,worktree,expires_at,adapter "

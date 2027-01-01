@@ -30,17 +30,32 @@ def _latest_pass(h, command_id):
 
 
 def decide(h, command_id, trees, exact=False):
-    """{command, decision: reuse|run, reasons, prior_run}. `trees` are checkouts of the candidate commits."""
+    """{command, decision: reuse|run, reasons, prior_run}. `trees` are the checkouts being asked about."""
     checkpoints = {repo: gitops.rev(path) for repo, path in trees.items()}
     key = evidence_key(h.project, command_id, checkpoints, trees, exact)
-    prior = h.executor.reusable(key)
-    if prior:
+    inputs_key = evidence_key(h.project, command_id, checkpoints, trees, False) if exact else key
+    # The executor never reuses for these, so the plan must not promise it.
+    blocked = []
+    if h.project.commands[command_id]["modifies_files"]:
+        blocked.append("the command modifies files, so it always runs")
+    dirty = sorted(f for path in trees.values() for f in gitops.dirty_files(path))
+    if dirty:
+        blocked.append(f"uncommitted changes: {', '.join(dirty[:10])}")
+    prior = h.executor.reusable(key, inputs_key)
+    if prior and not blocked:
         return {"command": command_id, "decision": "reuse", "prior_run": prior["id"],
                 "reasons": [f"run-{prior['id']:06d} has the same evidence key "
                             f"({scope(h.project, command_id, trees, exact).replace('-', ' ')}); logs and digest intact"]}
     last = _latest_pass(h, command_id)
+    failed = h.executor.newest_failure(command_id, (key, inputs_key))
+    if failed and last and failed["id"] < last["id"]:
+        failed = None  # a later pass replaced it
+    if failed:
+        blocked.insert(0, f"run-{failed['id']:06d} {failed['status']} on these inputs; a fresh verification "
+                          "pass is required")
     if last is None:
-        return {"command": command_id, "decision": "run", "prior_run": None, "reasons": ["no earlier pass"]}
+        return {"command": command_id, "decision": "run", "prior_run": None,
+                "reasons": blocked + ["no earlier pass"]}
     record = json.loads(last["record"])
     reasons = []
     if record.get("checkout") != "verification":
@@ -71,6 +86,7 @@ def decide(h, command_id, trees, exact=False):
         reasons.append(f"evidence scope differs ({old.get('scope')} -> {new.get('scope')})")
     if not had_parts:
         reasons.append("earlier pass predates recorded key components; conservative re-run")
+    reasons = blocked + reasons
     return {"command": command_id, "decision": "run", "prior_run": last["id"],
             "reasons": reasons or ["evidence key differs"]}
 
@@ -97,6 +113,72 @@ def plan(h, command_ids, trees, exact=False):
     return {"available": len(h.project.commands), "selected": len(command_ids),
             "to_reuse": sum(d["decision"] == "reuse" for d in decisions),
             "to_run": sum(d["decision"] == "run" for d in decisions), "decisions": decisions}
+
+
+def _repository_trees(h, spec):
+    """The repositories' own checkouts (what `checks run` tests) for a task's repositories."""
+    return {r: h.project.repo_path(r) for r in dict.fromkeys([spec["repository"], *spec["repositories"]])}
+
+
+def task_plan(h, tid):
+    """`checks plan TASK`. An unfinished task is planned against its candidate worktree, which is what
+    `checks verify` runs. A completed task will not be verified again, so the useful question is whether its
+    checks are still proven for the repository as it is now; its acceptance is reported as history."""
+    task = h.task(tid)
+    spec = task["spec"]
+    out = {"task": tid, "state": task["state"], "declared": spec["verify"]}
+    if not (task["head_sha"] and task["worktree"]):
+        return out
+    finished = task["state"] == "COMPLETED"
+    trees = _repository_trees(h, spec) if finished else h.checkpoints_for(tid, create=False)
+    out["evaluated"] = {"checkout": "current repository checkout" if finished else "task candidate worktree",
+                        "checkpoints": {repo: gitops.rev(path) for repo, path in trees.items()}}
+    commands = h.required_checks(tid, spec, trees)
+    out["incremental"] = plan(h, commands, trees, exact=spec["tier"] >= 4)
+    if finished:
+        v = h.store.one("SELECT run_ids FROM verifications WHERE task_id=? AND verdict='PASSED' "
+                        "ORDER BY id DESC LIMIT 1", tid)
+        out["accepted"] = {"commit": task["head_sha"], "runs": json.loads(v["run_ids"]) if v else [],
+                           "in_current_checkout": gitops.is_ancestor(trees[spec["repository"]], task["head_sha"],
+                                                                     "HEAD"),
+                           "note": "historical acceptance of that commit; it does not show that the current "
+                                   "checkout is correct"}
+    elif h.project.components:
+        out["impact"] = ci.plan(h.project, h.store, task["base_sha"], task["head_sha"], spec["repository"],
+                                cwd=task["worktree"])
+    return out
+
+
+def unproven_acceptances(h):
+    """{task: [reasons]} for completed tasks whose mandatory checks have no applicable pass for the current
+    repository checkout. Read-only: acceptance history and evidence records are never changed."""
+    out, seen = {}, {}
+    for tid, spec in h.project.tasks.items():
+        row = h.store.one("SELECT state FROM tasks WHERE id=?", tid)
+        if not row or row["state"] != "COMPLETED" or spec["type"] == "HUMAN":
+            continue
+        v = h.store.one("SELECT commands FROM verifications WHERE task_id=? AND verdict='PASSED' "
+                        "ORDER BY id DESC LIMIT 1", tid)
+        if not v:
+            continue
+        exact, reasons = spec["tier"] >= 4, []
+        for cid in json.loads(v["commands"]):
+            command = h.project.commands.get(cid)
+            if command is None:
+                reasons.append(f"{cid}: no longer in the manifest")
+            elif command["mandatory"]:
+                try:
+                    trees = _repository_trees(h, spec)
+                    at = (cid, tuple(trees), exact)
+                    if at not in seen:
+                        seen[at] = decide(h, cid, trees, exact)
+                    if seen[at]["decision"] != "reuse":
+                        reasons.append(f"{cid}: {seen[at]['reasons'][0]}")
+                except (HarnessError, OSError) as e:
+                    reasons.append(f"{cid}: cannot inspect the checkout: {e}")
+        if reasons:
+            out[tid] = reasons
+    return out
 
 
 def measure(h, tid, commands, results, started, decisions):
