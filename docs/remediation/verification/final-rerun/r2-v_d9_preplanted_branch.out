@@ -1,0 +1,37 @@
+[b] baseline README: BUG | state: BLOCKED | verified head == planted: False
+[c] api baseline server.txt: BUG | state: BLOCKED | verified api checkpoint == planted: None
+======================================================================
+ERROR: test_a_agent_primary (__main__.R.test_a_agent_primary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/claude/master-harness-v2/harness/core.py", line 287, in claim
+    self._prepare_worktree(tid, claim_id)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/claude/master-harness-v2/harness/core.py", line 303, in _prepare_worktree
+    path = gitops.ensure_worktree(repo, claim["worktree"], claim["branch"], task["base_sha"] or baseline,
+                                  expected_heads=self._acceptable_heads(task, claim),
+                                  fresh_only=task["base_sha"] is None)
+  File "/home/claude/master-harness-v2/harness/gitops.py", line 97, in ensure_worktree
+    return _ensure_worktree(repo, path, branch, base, expected_heads, fresh_only, exact)
+  File "/home/claude/master-harness-v2/harness/gitops.py", line 143, in _ensure_worktree
+    raise WorktreeQuarantined(f"branch {branch} already exists (at {head[:12]}) but the harness never "
+                              "created it; not adopted")
+harness.gitops.WorktreeQuarantined: branch harness/synthetic/B already exists (at 7ebcaaa0f9a9) but the harness never created it; not adopted
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/tmp/r2b/v_d9_preplanted_branch.py", line 28, in test_a_agent_primary
+    self.implement(h, "B", "honest-agent", {"b.txt": "b\n"})
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/claude/master-harness-v2/tests/support.py", line 96, in implement
+    claim = h.live_claim(tid) or h.claim(tid, agent_id)
+                                 ~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/claude/master-harness-v2/harness/core.py", line 293, in claim
+    raise Refused(f"task {tid} blocked: {e}")
+harness.util.Refused: task B blocked: branch harness/synthetic/B already exists (at 7ebcaaa0f9a9) but the harness never created it; not adopted
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.207s
+
+FAILED (errors=1)

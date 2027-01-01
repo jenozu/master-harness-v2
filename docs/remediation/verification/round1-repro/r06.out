@@ -1,0 +1,9 @@
+project A owner: bbad73ee99f23587d717bb4f30144401 == OWNER True
+check_database(foreign backup): []
+after restore, bound owner: 9903baf9afb9b2bdc675250dfee24e6b == INTRUDER True
+OWNER trust now refused: this project is bound to owner key 9903baf9afb9b2bdc675250dfee24e6b; the unlocked key is bbad73ee99f23587d717bb4f30144401. Use `harness owner rebind`.
+INTRUDER trusted project A: True tasks: {'t1': 'READY'}
+----------------------------------------------------------------------
+Ran 1 test in 0.309s
+
+OK

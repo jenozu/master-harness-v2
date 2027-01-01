@@ -1,0 +1,6 @@
+failed as expected: schema migration v2 -> v3 failed and was rolled back; backup at /tmp/tmp0gx0fsvh/state.db.v2.2026-12-29T143409.024533+00
+version after failure: 2 meta x: 1 integrity: []
+leftover table ok_one: None
+leftover column z: []
+backups: ['state.db', 'state.db-shm', 'state.db-wal', 'state.db.v2.2026-12-29T143409.024533+0000.bak']
+newer schema: state database is schema v99, newer than this harness (v2)

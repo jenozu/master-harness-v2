@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "REL.01",
+  "status": "AWAITING_HOSTED_CI_AND_DESKTOP_ACCEPTANCE",
+  "repository": "jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "pr": 1,
+  "reviewed_checkpoint": "06679b7e783110e61f4ea65e2ddbaf8d6758497e",
+  "implementation_checkpoint": "caf4c3588a6b49e54af25949c875b63c2bc14b4a",
+  "final_sha": "head of build/v2; see PR #1 description",
+  "hosted_ci_url": "https://github.com/jenozu/master-harness-v2/pull/1/checks",
+  "required_hosted_jobs": ["changes", "test (ubuntu-latest, 3.10)", "test (ubuntu-latest, 3.12)", "test (windows-latest, 3.12)", "required"],
+  "windows_acceptance": "docs/remediation/release-preparation/WINDOWS_ACCEPTANCE.md",
+  "owner_decisions": {"D.01": "cryptography dependency", "D.02": "restricted V2.0", "D.03": "Windows and Linux mandatory; macOS deferred to V2.1"},
+  "corrections": {"INT.01": "done", "INT.02": "done", "INT.03": "done", "INT.04": "done"},
+  "focused_checks": {"python_3.13": "70 OK", "python_3.10": "70 OK", "full_suite_local": "not run", "evidence": "EVIDENCE.md"},
+  "application_source_changed": false,
+  "branch_protection_main": "not enabled when checked 2026-12-29; not changed",
+  "not_executed": ["Windows desktop trial", "real provider trial", "owner key status check", "local full suite"],
+  "non_blocking_open": ["QA02-N1", "QA03-R2-N01"],
+  "not_done": ["no merge", "no acceptance", "no branch protection change", "no paid API", "no V2.1 work", "audit branches unmodified"],
+  "next": "owner: confirm hosted required is green at the final SHA, enable branch protection, run Windows acceptance, decide"
+}

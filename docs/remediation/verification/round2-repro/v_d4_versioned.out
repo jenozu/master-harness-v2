@@ -1,0 +1,7 @@
+harness python: 3.10.20 | command interpreter: python3.13 -> /usr/local/bin/python3.13
+pins: ['check.py'] safe_flag: []
+verify: PASSED state: COMPLETED
+----------------------------------------------------------------------
+Ran 1 test in 0.201s
+
+OK

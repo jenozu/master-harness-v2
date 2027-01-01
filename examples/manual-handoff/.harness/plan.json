@@ -1,0 +1,31 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Work"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "phase": "1",
+      "title": "T1",
+      "type": "AGENT",
+      "files": [
+        "docs/**"
+      ],
+      "verify": [
+        "check"
+      ],
+      "acceptance": [
+        "The document answers the question in the task"
+      ]
+    },
+    {
+      "id": "DECIDE",
+      "phase": "1",
+      "type": "HUMAN",
+      "title": "Choose the release name"
+    }
+  ]
+}

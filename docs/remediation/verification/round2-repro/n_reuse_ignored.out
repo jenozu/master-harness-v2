@@ -1,0 +1,7 @@
+manual run in primary: PASSED dirty recorded: 0
+SCRIPT task state: COMPLETED | worktree has local.cfg: False | runs: [(1, None)] | reused events: 1
+same check actually run in the task worktree: 1 check failed: local.cfg
+----------------------------------------------------------------------
+Ran 1 test in 0.226s
+
+OK

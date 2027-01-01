@@ -1,0 +1,6 @@
+git send-pack <abs path> HEAD:refs/heads/sp                    exit=0 landed=True   * [new branch]      HEAD -> sp
+git -c remote.x.url=.. -c remote.x.pushurl=<abs> push x        exit=0 landed=True   * [new branch]      HEAD -> pu
+repo config remote.origin.pushurl=<abs>, git push origin       exit=0 landed=True   * [new branch]      HEAD -> rc
+git push --receive-pack=git-receive-pack <abs>                 exit=128 landed=False  git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+git -C bare.git fetch <work> HEAD:refs/heads/fe                exit=0 landed=True   * [new ref]         HEAD       -> fe
+git bundle create + git -C bare.git fetch bundle               exit=0 landed=True   * [new ref]         HEAD       -> bu

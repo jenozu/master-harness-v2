@@ -1,0 +1,18 @@
+t1: AWAITING_VERIFICATION
+verify t2 attempt 1 -> PASSED | state COMPLETED | note 
+runs: [{'id': 1, 'task_id': 't2', 'status': 'PASSED'}]
+scheduler outcome: blocked [{'task': 't1', 'state': 'AWAITING_VERIFICATION', 'why': 'candidate changed during verification (evidence for another checkpoint); result discarded, will re-verify'}]
+----------------------------------------------------------------------
+Ran 1 test in 9.282s
+
+OK
+t1: AWAITING_VERIFICATION
+verify t2 attempt 1 -> PASSED | state COMPLETED | note 
+runs: [{'id': 1, 'task_id': 't2', 'status': 'PASSED'}]
+scheduler outcome: blocked [{'task': 't1', 'state': 'AWAITING_VERIFICATION', 'why': 'candidate changed during verification (evidence for another checkpoint); result discarded, will re-verify'}]
+verification_discarded events: 500
+second scheduler run: blocked AWAITING_VERIFICATION
+----------------------------------------------------------------------
+Ran 1 test in 18.005s
+
+OK

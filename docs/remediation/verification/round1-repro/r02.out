@@ -1,0 +1,7 @@
+dirty_files seen by harness: []
+state: COMPLETED head: ce719861475b
+same check on clean checkout of the accepted head: exit 1 check failed: src/needed.txt
+----------------------------------------------------------------------
+Ran 1 test in 0.453s
+
+OK

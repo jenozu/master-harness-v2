@@ -1,0 +1,19 @@
+{
+  "phases": [
+    {
+      "id": "1",
+      "name": "Baseline"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "BASELINE",
+      "phase": "1",
+      "title": "Prove the current tests pass",
+      "type": "SCRIPT",
+      "verify": [
+        "test"
+      ]
+    }
+  ]
+}

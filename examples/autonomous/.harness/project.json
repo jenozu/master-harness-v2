@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "project_id": "autonomous",
+  "limits": {
+    "max_agents": 2,
+    "max_assignments": 30
+  },
+  "routing": {
+    "simple": [
+      "codex",
+      "claude"
+    ],
+    "standard": [
+      "claude",
+      "codex"
+    ]
+  },
+  "adapters": {
+    "claude": {
+      "type": "process",
+      "argv": [
+        "claude",
+        "-p",
+        "--permission-mode",
+        "acceptEdits"
+      ],
+      "timeout_seconds": 1800
+    },
+    "codex": {
+      "type": "process",
+      "argv": [
+        "codex",
+        "exec",
+        "--full-auto",
+        "-"
+      ],
+      "timeout_seconds": 1800
+    }
+  },
+  "approvals": {
+    "preauthorized": []
+  }
+}

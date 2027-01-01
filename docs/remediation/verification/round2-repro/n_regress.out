@@ -1,0 +1,36 @@
+### n_regress_ignored_output python3
+verify #1 -> PASSED | state: AWAITING_VERIFICATION | re-verification needed: candidate worktree has uncommitted changes: {'main': ['build/report.txt (ignored)']}
+verify #2 -> BLOCKED | state: BLOCKED | candidate has uncommitted changes: {'main': ['build/report.txt (ignored)']}
+ignored in worktree: ['build/report.txt']
+----------------------------------------------------------------------
+Ran 1 test in 0.199s
+
+OK
+### n_regress_ignored_output /root/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/bin/python3.10
+verify #1 -> PASSED | state: AWAITING_VERIFICATION | re-verification needed: candidate worktree has uncommitted changes: {'main': ['build/report.txt (ignored)']}
+verify #2 -> BLOCKED | state: BLOCKED | candidate has uncommitted changes: {'main': ['build/report.txt (ignored)']}
+ignored in worktree: ['build/report.txt']
+----------------------------------------------------------------------
+Ran 1 test in 0.246s
+
+OK
+### n_regress_safe_path python3
+plain python ['tools/check_all.py'] -> 0 helper ok
+plain python ['runtests.py'] -> 0 pkg 1
+verify -> FAILED | state: READY
+  tools FAILED | ModuleNotFoundError: No module named 'helper'
+  root FAILED | ModuleNotFoundError: No module named 'mypkg'
+----------------------------------------------------------------------
+Ran 1 test in 0.319s
+
+OK
+### n_regress_safe_path /root/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/bin/python3.10
+plain python ['tools/check_all.py'] -> 0 helper ok
+plain python ['runtests.py'] -> 0 pkg 1
+verify -> FAILED | state: READY
+  tools FAILED | ModuleNotFoundError: No module named 'helper'
+  root FAILED | ModuleNotFoundError: No module named 'mypkg'
+----------------------------------------------------------------------
+Ran 1 test in 0.248s
+
+OK

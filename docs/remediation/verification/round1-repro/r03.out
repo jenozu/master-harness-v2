@@ -1,0 +1,28 @@
+/tmp/repro/r03_unpinned_scripts.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/iv/tests/support.py' mode='r' encoding='utf-8'>
+  files={"chk_mod.py": open("/tmp/iv/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[-W ignore] argv=['{python}', '-W', 'ignore', 'check.py', 'README.md'] script_files=[] pins={}
+[-W ignore] final state: COMPLETED  note: ''
+[-W ignore] approvals requested: []
+/tmp/repro/r03_unpinned_scripts.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/iv/tests/support.py' mode='r' encoding='utf-8'>
+  files={"chk_mod.py": open("/tmp/iv/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[-m repo module] argv=['{python}', '-m', 'chk_mod', 'README.md'] script_files=[] pins={}
+[-m repo module] final state: COMPLETED  note: ''
+[-m repo module] approvals requested: []
+/tmp/repro/r03_unpinned_scripts.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/iv/tests/support.py' mode='r' encoding='utf-8'>
+  files={"chk_mod.py": open("/tmp/iv/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[python3.13] argv=['python3.13', 'check.py', 'README.md'] script_files=[] pins={}
+[python3.13] final state: COMPLETED  note: ''
+[python3.13] approvals requested: []
+/tmp/repro/r03_unpinned_scripts.py:13: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/iv/tests/support.py' mode='r' encoding='utf-8'>
+  files={"chk_mod.py": open("/tmp/iv/tests/support.py").read().split('CHECK = """')[1].split('"""')[0]})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[control] argv=['{python}', 'check.py', 'README.md'] script_files=['check.py'] pins={'check.py': '01e0885b7865805d0e2b0790785f0292666021e8508f127e7801376ea535a8be'}
+[control] final state: BLOCKED  note: "INCOMPLETE: chk: SKIPPED pinned script 'check.py' differs from the trusted copy;"
+[control] approvals requested: []
+----------------------------------------------------------------------
+Ran 4 tests in 1.409s
+
+OK

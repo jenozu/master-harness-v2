@@ -1,0 +1,95 @@
+[
+ {
+  "required": [
+   "required"
+  ],
+  "state": "COMPLETED",
+  "outcome": "complete",
+  "gate": {
+   "sha": "4161dc9931392a07d7a212cc15a5f497a8482195",
+   "source": "github",
+   "verdict": "RELEASE_ELIGIBLE",
+   "reasons": []
+  },
+  "observed": [
+   [
+    "required",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (ubuntu-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (macos-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (ubuntu-latest, 3.10)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (windows-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "changes",
+    "success",
+    "4161dc993139"
+   ]
+  ]
+ },
+ {
+  "required": [
+   "required",
+   "nonexistent-check"
+  ],
+  "state": "VERIFIED",
+  "outcome": "blocked",
+  "gate": {
+   "sha": "4161dc9931392a07d7a212cc15a5f497a8482195",
+   "source": "github",
+   "verdict": "BLOCKED",
+   "reasons": [
+    "nonexistent-check: missing"
+   ]
+  },
+  "observed": [
+   [
+    "required",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (ubuntu-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (macos-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (ubuntu-latest, 3.10)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "test (windows-latest, 3.12)",
+    "success",
+    "4161dc993139"
+   ],
+   [
+    "changes",
+    "success",
+    "4161dc993139"
+   ]
+  ]
+ }
+]

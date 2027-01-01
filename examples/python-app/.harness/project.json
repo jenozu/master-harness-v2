@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "project_id": "python-app",
+  "components": {
+    "core": {
+      "paths": [
+        "src/core/**"
+      ],
+      "checks": [
+        "test"
+      ]
+    },
+    "api": {
+      "paths": [
+        "src/api/**"
+      ],
+      "depends_on": [
+        "core"
+      ],
+      "checks": [
+        "test",
+        "lint"
+      ]
+    }
+  }
+}

@@ -1,0 +1,437 @@
+{
+  "schema_version": 1,
+  "kind": "master-harness-v2-remediation-checklist",
+  "audit": {
+    "branch": "audit/independent-comparison",
+    "sha": "5bfe35365cee0b96719dbd1f6ed0c7f7a1f5e918"
+  },
+  "started_from": {
+    "branch": "build/v2",
+    "sha": "dc43d5e3ab86180b0f76a286b488c582b448ff4d",
+    "changed_since_audit": false
+  },
+  "preserved_unmodified": {
+    "main": "1bfad70c6e06d21831828eb16520086f1c8f01d1",
+    "build/manus-v2": "abc5708e210d46f4e2c0fc438250599a5f137a9d",
+    "audit/independent-comparison": "5bfe35365cee0b96719dbd1f6ed0c7f7a1f5e918",
+    "jenozu/master-harness": "9d52e9cfe8e63e5de023cb5836416d11ef638414"
+  },
+  "checkpoints": [
+    "aa51810",
+    "2e6126e"
+  ],
+  "tasks": [
+    {
+      "id": "MH2-R00",
+      "priority": "P0",
+      "findings": [
+        "all"
+      ],
+      "spec_sections": [
+        "1-38"
+      ],
+      "depends_on": [],
+      "files": [
+        "docs/remediation/"
+      ],
+      "status": "done",
+      "evidence": [
+        "SPEC_COMPLIANCE.md",
+        "DECISION_REGISTER.md"
+      ]
+    },
+    {
+      "id": "MH2-R01",
+      "priority": "P0",
+      "findings": [
+        "COR-08"
+      ],
+      "spec_sections": [
+        "14"
+      ],
+      "depends_on": [
+        "MH2-R00"
+      ],
+      "files": [
+        "harness/db.py"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_integrity.Migrations"
+      ]
+    },
+    {
+      "id": "MH2-R02",
+      "priority": "P0",
+      "findings": [
+        "SEC-01",
+        "COR-04"
+      ],
+      "spec_sections": [
+        "15"
+      ],
+      "depends_on": [
+        "MH2-R00",
+        "MH2-R01"
+      ],
+      "files": [
+        "harness/state.py",
+        "harness/graph.py",
+        "harness/config.py"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_integrity.GraphAndOwnership"
+      ]
+    },
+    {
+      "id": "MH2-R03",
+      "priority": "P0",
+      "findings": [
+        "COR-03"
+      ],
+      "spec_sections": [
+        "16"
+      ],
+      "depends_on": [
+        "MH2-R01",
+        "MH2-R02"
+      ],
+      "files": [
+        "harness/core.py#_validate"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_integrity.Handoffs",
+        "test_adversarial_integrity.Evidence"
+      ]
+    },
+    {
+      "id": "MH2-R04",
+      "priority": "P0",
+      "findings": [
+        "COR-01",
+        "COR-07",
+        "SEC-06"
+      ],
+      "spec_sections": [
+        "21",
+        "22"
+      ],
+      "depends_on": [
+        "MH2-R03",
+        "MH2-R06",
+        "MH2-R09"
+      ],
+      "files": [
+        "harness/verification.py",
+        "harness/core.py#verify,accept"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_integrity.ExactCheckpoint",
+        "test_adversarial_security.HostedGate"
+      ]
+    },
+    {
+      "id": "MH2-R05",
+      "priority": "P0",
+      "findings": [
+        "SEC-04"
+      ],
+      "spec_sections": [
+        "11",
+        "24"
+      ],
+      "depends_on": [
+        "MH2-R01",
+        "MH2-R02",
+        "MH2-R03",
+        "MH2-R04",
+        "MH2-R06",
+        "MH2-R07",
+        "MH2-R08",
+        "MH2-R09"
+      ],
+      "files": [
+        "harness/core.py",
+        "harness/authz.py"
+      ],
+      "status": "done",
+      "evidence": [
+        "full suite",
+        "test_adversarial_security.OwnerAuthorization"
+      ]
+    },
+    {
+      "id": "MH2-R06",
+      "priority": "P0",
+      "findings": [
+        "SEC-03",
+        "SEC-05",
+        "SEC-07",
+        "COR-11"
+      ],
+      "spec_sections": [
+        "9",
+        "10",
+        "25"
+      ],
+      "depends_on": [
+        "MH2-R00",
+        "MH2-R02"
+      ],
+      "files": [
+        "harness/executor.py",
+        "harness/config.py"
+      ],
+      "status": "done_with_residual",
+      "evidence": [
+        "test_adversarial_security.CommandManifest",
+        "test_adversarial_security.Secrets"
+      ]
+    },
+    {
+      "id": "MH2-R07",
+      "priority": "P0",
+      "findings": [
+        "COR-06",
+        "SEC-03"
+      ],
+      "spec_sections": [
+        "12"
+      ],
+      "depends_on": [
+        "MH2-R00"
+      ],
+      "files": [
+        "harness/gitops.py"
+      ],
+      "status": "done_with_residual",
+      "evidence": [
+        "test_adversarial_recovery.Races",
+        "test_adversarial_security.PublishingIsolation"
+      ]
+    },
+    {
+      "id": "MH2-R08",
+      "priority": "P0",
+      "findings": [
+        "COR-02",
+        "COR-06",
+        "COR-11"
+      ],
+      "spec_sections": [
+        "27"
+      ],
+      "depends_on": [
+        "MH2-R03",
+        "MH2-R05",
+        "MH2-R06",
+        "MH2-R07"
+      ],
+      "files": [
+        "harness/scheduler.py",
+        "harness/util.py"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_recovery.Leases",
+        "test_adversarial_recovery.Progress"
+      ]
+    },
+    {
+      "id": "MH2-R09",
+      "priority": "P0",
+      "findings": [
+        "SEC-06",
+        "COR-10"
+      ],
+      "spec_sections": [
+        "23"
+      ],
+      "depends_on": [
+        "MH2-R00",
+        "MH2-R06"
+      ],
+      "files": [
+        "harness/hosted_ci.py",
+        "harness/ci.py",
+        ".github/workflows/test.yml"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_adversarial_security.HostedGate",
+        "test_adversarial_integrity.ReleasePlan"
+      ]
+    },
+    {
+      "id": "MH2-R10",
+      "priority": "P1",
+      "findings": [],
+      "spec_sections": [
+        "18",
+        "19"
+      ],
+      "depends_on": [
+        "MH2-R03",
+        "MH2-R05",
+        "MH2-R08"
+      ],
+      "files": [
+        "harness/adapters.py",
+        "harness/context.py",
+        "harness/report.py"
+      ],
+      "status": "done_mock_only",
+      "evidence": [
+        "test_adversarial_recovery.ProviderContinuation",
+        "test_adversarial_recovery.Continuation"
+      ]
+    },
+    {
+      "id": "MH2-R11",
+      "priority": "P1",
+      "findings": [],
+      "spec_sections": [
+        "6",
+        "28",
+        "29",
+        "30"
+      ],
+      "depends_on": [
+        "MH2-R04",
+        "MH2-R05",
+        "MH2-R09"
+      ],
+      "files": [
+        "harness/cli.py",
+        "harness/dashboard.py",
+        "harness/discover.py",
+        "docs/"
+      ],
+      "status": "done",
+      "evidence": [
+        "test_ci_multirepo_cli",
+        "test_migration_v1"
+      ]
+    },
+    {
+      "id": "MH2-R12",
+      "priority": "P0",
+      "findings": [
+        "all"
+      ],
+      "spec_sections": [
+        "32",
+        "36"
+      ],
+      "depends_on": [
+        "all"
+      ],
+      "files": [
+        "tests/test_adversarial_*",
+        "docs/remediation/INDEPENDENT_VERIFICATION.md"
+      ],
+      "status": "see_independent_verification",
+      "evidence": []
+    },
+    {
+      "id": "MH2-R13",
+      "priority": "P2",
+      "findings": [],
+      "spec_sections": [
+        "33"
+      ],
+      "depends_on": [
+        "MH2-R12"
+      ],
+      "files": [
+        "benchmarks/"
+      ],
+      "status": "done_no_new_metrics",
+      "evidence": []
+    },
+    {
+      "id": "MH2-R14",
+      "priority": "P2",
+      "findings": [],
+      "spec_sections": [],
+      "depends_on": [
+        "MH2-R12"
+      ],
+      "files": [],
+      "status": "deferred_optional",
+      "evidence": []
+    },
+    {
+      "id": "MH2-R15",
+      "priority": "P0",
+      "findings": [
+        "owner-correction-2026-12-29"
+      ],
+      "spec_sections": [
+        "20",
+        "21",
+        "22",
+        "23",
+        "33"
+      ],
+      "depends_on": [
+        "MH2-R04",
+        "MH2-R09"
+      ],
+      "files": [
+        "harness/incremental.py",
+        "harness/executor.py#key_parts",
+        "harness/core.py#verify"
+      ],
+      "status": "done",
+      "evidence": [
+        "tests/test_incremental.py",
+        "benchmarks/incremental.py"
+      ]
+    },
+    {
+      "id": "MH2-R16",
+      "priority": "P0",
+      "findings": [
+        "owner-correction-2026-12-29"
+      ],
+      "spec_sections": [
+        "34"
+      ],
+      "depends_on": [
+        "MH2-R15"
+      ],
+      "files": [
+        "docs/remediation/EVIDENCE_LEDGER.md"
+      ],
+      "status": "done",
+      "evidence": [
+        "EVIDENCE_LEDGER.md"
+      ]
+    }
+  ],
+  "additional_defects_found": [
+    "NEW-01 {python} -c inline code",
+    "NEW-02 migration splitter / sqlite3.Warning on 3.10",
+    "NEW-03 approval checkpoint wildcard",
+    "NEW-04 FAILED run accepted as handoff evidence"
+  ],
+  "owner_gates": [
+    "O-01 separate OS account",
+    "O-02 branch protection with 'required' check",
+    "O-03 per-project required hosted checks",
+    "O-04 real-provider trial",
+    "O-05 final acceptance"
+  ],
+  "owner_acceptance": false,
+  "backlog": [
+    "B-01 intermittent local test failure",
+    "B-02 capability drop as non-root",
+    "B-03 file mode/symlink in evidence keys",
+    "B-04 redaction minimum entropy",
+    "B-05 per-area test commands"
+  ]
+}

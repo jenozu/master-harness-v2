@@ -1,0 +1,15 @@
+generation=True: refused (handoff field(s) have the wrong type: assignment_generation)
+generation=0: refused (agent a1 does not hold the current assignment of task t1 (stale or rel)
+committed: ['SRC/evil.py']
+scope src/** with file SRC/evil.py: refused (files outside the assigned scope: SRC/evil.py)
+evidence 'run-run-1': refused (evidence run-run-1 does not exist for this task)
+evidence '-1': refused (evidence -1 does not exist for this task)
+evidence '١': refused (evidence ١ does not exist for this task)
+evidence 1.0: refused (handoff field evidence_ids must be a list of strings)
+evidence None: refused (handoff field evidence_ids must be a list of strings)
+evidence 'run-000001x': refused (evidence run-000001x does not exist for this task)
+changed_files=[{...}]: refused (handoff field changed_files must be a list of strings)
+----------------------------------------------------------------------
+Ran 4 tests in 0.284s
+
+OK

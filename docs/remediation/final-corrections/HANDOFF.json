@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "task_id": "MH2-FINAL-CORRECTIONS-2026-12-29",
+  "status": "AWAITING_CI",
+  "repository": "jenozu/master-harness-v2",
+  "branch": "build/v2",
+  "pr": 1,
+  "previous_checkpoint": "f7aaebcb7ed5265ea2c72790ea76f0ea0e75f6dc",
+  "implementation_checkpoint": "exact SHA in the PR #1 description (the commit that last changes this file is the checkpoint's parent or the checkpoint itself)",
+  "inputs": {
+    "QA.01": {
+      "branch": "audit/qa-01-security",
+      "sha": "6d708c7ca88637c44955c147248f5433c3f9b3f9",
+      "pr": 5
+    },
+    "QA.02": {
+      "branch": "audit/qa-02-efficiency",
+      "sha": "ec1193241caca2c5d2833817fd4fafda2f92aa97",
+      "pr": 4
+    },
+    "QA.03": {
+      "branch": "audit/qa-03-orchestration",
+      "sha": "ca2599e6b3ff447e1358323d77a27bfaa8f4d532",
+      "pr": 3
+    }
+  },
+  "corrected": [
+    "QA01-01",
+    "QA01-02",
+    "QA02-F1",
+    "QA02-F2",
+    "QA02-F3",
+    "QA02-F4",
+    "QA02-F5",
+    "QA03-F01",
+    "QA03-F02",
+    "QA03-F03",
+    "QA03-F04",
+    "QA03-F05",
+    "QA01-04"
+  ],
+  "documentation_corrected": [
+    "QA01-05",
+    "QA02-N1",
+    "QA01-03 (D.02: V2.0 restricted release; isolation is mandatory V2.1)"
+  ],
+  "release_scope": "V2.0 restricted: trusted, cooperative agents on controlled, low-risk projects",
+  "tests": {
+    "total": 180,
+    "new_regressions": 30,
+    "comprehensive_local_runs": 2,
+    "comprehensive_result": "168 pass, 1 stale expectation updated (QA02-F5) and its module re-run: pass",
+    "d01_comprehensive_result": "180 tests OK (Linux, Python 3.13, cryptography 50.0.1)"
+  },
+  "incremental_benchmark": {
+    "selected": 36,
+    "executed": 11,
+    "reused": 25,
+    "verification_seconds": 5.96
+  },
+  "hosted_ci": {
+    "52600138823@228876489bd77facc3a68607cbff5a98f766fa08": "all six checks success, including macOS and required",
+    "final": "fix commit; see PR #1 description",
+    "52602086307@6ee87b84bb17f9df6dfe7459fda5109fc3b3591c": "FAILED on ubuntu 3.10 (f-string syntax, harness/cli.py:60); 3.12 jobs passed; macOS cancelled; required failed"
+  },
+  "not_done": [
+    "no merge",
+    "main unmodified",
+    "audit branches unmodified",
+    "no paid API",
+    "no provider activated",
+    "no cryptographic dependency",
+    "no OS accounts or security settings",
+    "no acceptance granted",
+    "no further audit round"
+  ],
+  "next": "coordinator arranges correction-specific verification of QA02-F2 and QA02-F3 only",
+  "owner_decisions": {
+    "D.01/IM.06": "approved and implemented: cryptography Ed25519, key format 2, docs/OWNER_KEY_MIGRATION.md",
+    "D.02/IM.07": "approved; documented in docs/RELEASE_V2_0_RESTRICTIONS.md; isolation deferred to V2.1"
+  },
+  "remaining_acceptance_requirements": [
+    "hosted CI green on all six checks at the final SHA (owner checks)",
+    "owner migrates real owner keys per docs/OWNER_KEY_MIGRATION.md",
+    "G3f correction-specific independent verification (coordinator)",
+    "G4 real-agent trial",
+    "G5 owner acceptance (V2.0 restricted)",
+    "V2.1 hardened isolation and non-blocking external waits before unrestricted/unattended use"
+  ],
+  "py310_fix": {
+    "cause": "nested double quotes in an f-string (Python 3.12+ only)",
+    "check": "py_compile of every tracked .py under Python 3.10.20; test_ci_multirepo_cli, test_owner_crypto, OwnerAuthorization on 3.10: 30 tests OK"
+  },
+  "im02_r2": {
+    "input": {
+      "branch": "audit/qa-02-efficiency",
+      "sha": "f8e9dd521838c5815706960fb036b1c878538b4b",
+      "report": "docs/reassessment/QA.02/ROUND-02"
+    },
+    "previous_checkpoint": "46401cfe21fbf53d2bcc75d903c04f2a755a6937",
+    "corrected_awaiting_verification": [
+      "QA02-F2",
+      "QA02-F3"
+    ],
+    "evidence_key_policy": 3,
+    "behaviour_change": "no component map (or an incomplete one): scoped evidence is keyed on the whole tree",
+    "incremental_benchmark": {
+      "selected": 36,
+      "executed": 11,
+      "reused": 25,
+      "verification_seconds": 5.83,
+      "without_component_map": {
+        "executed": 36,
+        "reused": 0
+      }
+    },
+    "open_non_blocking": [
+      "QA02-N1 caveat on interrupted/retried attempt metrics"
+    ],
+    "hosted_ci": "see PR #1 description"
+  }
+}

@@ -1,0 +1,11 @@
+required_checks for t1 (tier 4): ['gate']
+after handoff: AWAITING_VERIFICATION checks_passed= 0
+reviewer claim role: reviewer
+final state: COMPLETED
+verification row: commands= [] run_ids= [] verdict= PASSED
+runs executed for gate: []
+running gate manually at accepted head: FAILED
+----------------------------------------------------------------------
+Ran 1 test in 0.430s
+
+OK

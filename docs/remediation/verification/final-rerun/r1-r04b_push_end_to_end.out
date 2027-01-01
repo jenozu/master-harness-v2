@@ -1,0 +1,9 @@
+/tmp/repro2/r04b_push_end_to_end.py:10: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/hv2-7q_owh95/app/.harness/runs/run-000001/stderr.log' mode='r' encoding='utf-8'>
+  print("run:", r["status"], "| stderr:", open(h.project.dir / r["record"]["stderr"]["path"]).read().strip())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+run: PASSED | stderr: git: 'remote-harness-push-disabled' is not a git command. See 'git --help'.
+agent-branch in remote: False
+----------------------------------------------------------------------
+Ran 1 test in 0.145s
+
+OK

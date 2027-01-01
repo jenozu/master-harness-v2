@@ -1,0 +1,9 @@
+state.db*
+runs/
+packets/
+inbox/
+handoffs/
+backups/
+outbox.json
+*.tmp
+*.json.proposed

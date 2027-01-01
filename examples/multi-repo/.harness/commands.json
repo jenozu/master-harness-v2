@@ -1,0 +1,21 @@
+{
+  "commands": {
+    "test": {
+      "argv": [
+        "{python}",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ]
+    },
+    "contract": {
+      "argv": [
+        "{python}",
+        "tools/check_contract.py"
+      ],
+      "purpose": "reads HARNESS_REPO_MAIN and HARNESS_REPO_EXTENSION"
+    }
+  }
+}

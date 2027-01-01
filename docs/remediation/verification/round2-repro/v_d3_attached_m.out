@@ -1,0 +1,3 @@
+argv ['{python}', '-mchk_mod', 'README.md'] script_files: ['README.md'] safe_flag: ['-P']
+as the executor runs it: 1 /usr/local/bin/python3: No module named chk_mod
+plain python: 0 mod ran

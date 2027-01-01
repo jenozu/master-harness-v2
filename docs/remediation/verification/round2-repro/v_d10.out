@@ -1,0 +1,12 @@
+[a] required=[build]: RELEASE_ELIGIBLE
+[a] required=[security-scan] (never ran): RELEASE_ELIGIBLE cached: True | forced: BLOCKED
+[b] required=[build, lint]: RELEASE_ELIGIBLE
+[b] required=[build, security-scan]: RELEASE_ELIGIBLE cached: True | forced: BLOCKED
+[c] source ci.json: RELEASE_ELIGIBLE
+[c] source other.json (no results): RELEASE_ELIGIBLE cached: True | forced: BLOCKED
+[d] require_branch_rules off: RELEASE_ELIGIBLE
+[d] require_branch_rules on (rules unknown): RELEASE_ELIGIBLE cached: True | forced: BLOCKED
+----------------------------------------------------------------------
+Ran 4 tests in 0.156s
+
+OK

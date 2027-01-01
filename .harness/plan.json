@@ -1,0 +1,1 @@
+{"phases": [{"id": "8", "name": "Final acceptance"}], "tasks": [{"id": "REGRESSION", "phase": "8", "title": "Full regression at this commit", "type": "SCRIPT", "tier": 4, "verify": ["tests"]}]}

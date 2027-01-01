@@ -1,0 +1,6 @@
+pins: ['check.py']
+verify: FAILED state: READY approvals: []
+----------------------------------------------------------------------
+Ran 1 test in 0.207s
+
+OK

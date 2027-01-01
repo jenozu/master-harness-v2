@@ -1,0 +1,8 @@
+[a] after checks: AWAITING_VERIFICATION checks_passed 1
+[a] TypeError escaped submit: 'int' object is not iterable | rejections recorded: 0 | claim still active: True | state: VERIFYING
+[b] json.loads accepts depth 3000
+[b] RecursionError escaped submit | rejections recorded: 0 | state: RUNNING
+----------------------------------------------------------------------
+Ran 2 tests in 0.341s
+
+OK

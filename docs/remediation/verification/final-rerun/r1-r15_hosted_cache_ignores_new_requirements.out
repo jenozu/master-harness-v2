@@ -1,0 +1,7 @@
+required=[build]: RELEASE_ELIGIBLE
+required=[build, security-scan] (scan never ran): BLOCKED cached: False
+forced re-read: BLOCKED
+----------------------------------------------------------------------
+Ran 1 test in 0.032s
+
+OK

@@ -1,0 +1,115 @@
+sha=caf4c3588a6b49e54af25949c875b63c2bc14b4a
+Python 3.10.20
+cryptography 51.0.1
+$ python -m unittest discover -s tests -p test_release_gate.py  -v
+test_a_cancelled_optional_macos_run_does_not_block_a_green_gate (test_release_gate.ExactCommit) ... ok
+test_the_gate_is_needed_on_the_exact_commit (test_release_gate.ExactCommit) ... ok
+test_passes_only_on_success_or_a_documentation_only_skip (test_release_gate.GateScript) ... ok
+test_mandatory_platforms_are_in_the_matrix_and_macos_is_not (test_release_gate.WorkflowShape) ... ok
+test_required_always_reports_and_depends_on_every_job (test_release_gate.WorkflowShape) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.149s
+
+OK
+exit=0
+$ python -m unittest discover -s tests -p test_final_corrections.py  -v
+test_human_tasks_still_complete_through_a_signed_decision (test_final_corrections.IM01Acceptance) ... ok
+test_qa01_01_expired_earlier_approval_blocks_the_final_decision (test_final_corrections.IM01Acceptance) ... ok
+test_qa01_02a_hosted_gate_is_reapplied_after_the_final_owner_decision (test_final_corrections.IM01Acceptance) ... ok
+test_qa01_02b_cached_success_is_bounded_by_poll_seconds (test_final_corrections.IM01Acceptance) ... ok
+test_qa01_02c_rules_that_become_unknown_after_green_block (test_final_corrections.IM01Acceptance) ... ok
+test_qa02_f4_release_tasks_run_every_mandatory_local_check (test_final_corrections.IM01Acceptance) ... ok
+test_qa02_f4_release_with_a_lower_tier_is_rejected (test_final_corrections.IM01Acceptance) ... ok
+test_file_mode_changes_invalidate_scoped_evidence (test_final_corrections.IM02Incremental) ... ok
+test_policy_versioning_invalidates_older_evidence (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f1_transitive_dependents_are_invalidated (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f2_a_map_of_one_repository_does_not_scope_another (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f2_incomplete_map_counts_the_whole_tree (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f2_missing_map_never_retains_a_stale_consumer_pass (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f2_uncertain_and_shared_configuration_invalidates (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f2_unrelated_component_and_docs_changes_still_reuse (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f3_inherited_locale_is_part_of_the_evidence (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f3_inherited_temp_directories_are_part_of_the_evidence (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f3_temp_directory_set_by_the_command_ignores_the_inherited_one (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f3_toolchain_program_identity_and_unverifiable_tools (test_final_corrections.IM02Incremental) ... ok
+test_qa02_f5_planner_and_packet_never_call_unvalidated_runs_applicable (test_final_corrections.IM02Incremental) ... ok
+test_qa02_task_level_false_pass_is_gone (test_final_corrections.IM02Incremental) ... ok
+test_livelock_protection_still_stops_eventful_cycles_without_state_change (test_final_corrections.IM03Scheduler) ... ok
+test_qa03_f01_long_running_worker_then_downstream_without_a_second_start (test_final_corrections.IM03Scheduler) ... ok
+test_qa03_f03_pause_with_cancel_stops_and_reaps_the_worker (test_final_corrections.IM03Scheduler) ... ok
+test_qa03_f03_unconfirmed_termination_keeps_the_claim (test_final_corrections.IM03Scheduler) ... ok
+test_wall_time_budget_is_explicit_and_keeps_claims (test_final_corrections.IM03Scheduler) ... ok
+test_contention_defers_without_spending_an_attempt (test_final_corrections.IM04Resources) ... ok
+test_direct_check_runs_reserve_too (test_final_corrections.IM04Resources) ... ok
+test_distinct_resources_still_run_in_parallel (test_final_corrections.IM04Resources) ... ok
+test_same_resource_is_serialized_without_failure (test_final_corrections.IM04Resources) ... ok
+test_tier_widened_checks_hold_their_reservation_while_running (test_final_corrections.IM04Resources) ... ok
+test_qa03_f04_done_cancelled_and_missing_prerequisites_block_dependents (test_final_corrections.IM05MigrationAndGraph) ... ok
+test_qa03_f05_ordering_passes_through_an_empty_phase (test_final_corrections.IM05MigrationAndGraph) ... ok
+test_qa03_f05_phase_cycle_through_an_empty_phase_is_rejected (test_final_corrections.IM05MigrationAndGraph) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 10.905s
+
+OK
+exit=0
+$ python -m unittest discover -s tests -p test_incremental.py  -v
+test_broad_or_unmapped_changes_escalate_to_everything (test_incremental.Incremental) ... ok
+test_compatible_commits_share_evidence (test_incremental.Incremental) ... ok
+test_configuration_and_environment_changes_invalidate (test_incremental.Incremental) ... ok
+test_dependency_changes_invalidate_selectively (test_incremental.Incremental) ... ok
+test_interrupted_verification_resumes_without_repeating_completed_checks (test_incremental.Incremental) ... ok
+test_targeted_reassessment_lists_only_affected_work (test_incremental.Incremental) ... ok
+test_unaffected_evidence_is_reused_after_a_code_change (test_incremental.Incremental) ... ok
+test_unsafe_reuse_is_refused (test_incremental.Incremental) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 1.937s
+
+OK
+exit=0
+$ python -m unittest discover -s tests -p test_execution.py  -v
+test_agent_claims_of_passing_tests_are_ignored (test_execution.Execution) ... ok
+test_cwd_traversal_rejected (test_execution.Execution) ... ok
+test_dirty_tree_is_never_reused_or_attributed_cleanly (test_execution.Execution) ... ok
+test_pass_fail_timeout_and_missing_program_are_distinct (test_execution.Execution) ... ok
+test_pinned_script_modified_in_worktree_is_not_run (test_execution.Execution) ... ok
+test_platform_restricted_mandatory_check_blocks_acceptance (test_execution.Execution) ... ok
+test_reuse_only_while_inputs_match_and_logs_are_intact (test_execution.Execution) ... ok
+test_secrets_are_not_written_to_logs (test_execution.Execution) ... ok
+test_shells_and_inline_code_rejected_by_manifest (test_execution.Execution) ... ok
+test_skipped_or_missing_mandatory_check_never_aggregates_as_pass (test_execution.Execution) ... ok
+test_unapproved_commands_are_refused (test_execution.Execution) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 2.725s
+
+OK
+exit=0
+$ python -m unittest discover -s tests -p test_concurrency.py  -v
+test_concurrent_state_updates_keep_database_and_history_sound (test_concurrency.Concurrency) ... ok
+test_expired_claim_is_not_reassigned_until_worker_confirmed_stopped (test_concurrency.Concurrency) ... ok
+test_glob_overlap (test_concurrency.Concurrency) ... ok
+test_history_and_evidence_cannot_be_rewritten (test_concurrency.Concurrency) ... ok
+test_independent_tasks_claimed_independently_in_isolated_worktrees (test_concurrency.Concurrency) ... ok
+test_named_shared_resource_serialises_disjoint_tasks (test_concurrency.Concurrency) ... ok
+test_overlapping_scopes_and_shared_resources_refused (test_concurrency.Concurrency) ... ok
+test_stale_agent_cannot_publish_over_a_newer_assignment (test_concurrency.Concurrency) ... ok
+test_two_processes_racing_for_one_task_only_one_wins (test_concurrency.Concurrency) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 2.693s
+
+OK
+exit=0
+$ python -m unittest discover -s tests -p test_adversarial_security.py -k HostedGate -v
+test_every_incomplete_answer_blocks (test_adversarial_security.HostedGate) ... ok
+test_release_task_waits_for_hosted_checks_on_its_exact_commit (test_adversarial_security.HostedGate) ... ok
+test_unreachable_source_blocks (test_adversarial_security.HostedGate) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.470s
+
+OK
+exit=0

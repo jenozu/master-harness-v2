@@ -1,0 +1,8 @@
+[D13 rename src/a.txt->SRC/a.txt scope ['src/**']] refused: files outside the assigned scope: SRC/a.txt
+[D13 rename docs/a.txt->src/a.txt scope ['src/**']] refused: files outside the assigned scope: docs/a.txt
+[D13 rename Src/a.txt->src/a.txt scope ['src/**']] refused: files outside the assigned scope: Src/a.txt
+[D7 multi-repo] outcome: complete {'A': 'COMPLETED', 'B': 'COMPLETED'} | runs: 2 | discards: 0
+----------------------------------------------------------------------
+Ran 4 tests in 1.028s
+
+OK

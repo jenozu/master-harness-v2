@@ -1,0 +1,15 @@
+generation=True: refused (handoff field(s) have the wrong type: assignment_generation)
+generation=0: refused (agent a1 does not hold the current assignment of task t1 (stale or rel)
+committed: ['SRC/evil.py']
+scope src/** with file SRC/evil.py: ACCEPTED -> AWAITING_VERIFICATION
+evidence 'run-run-1': refused (evidence run-run-1 does not exist for this task)
+evidence '-1': refused (evidence -1 does not exist for this task)
+evidence '١': refused (evidence ١ does not exist for this task)
+evidence 1.0: refused (evidence 1.0 does not exist for this task)
+evidence None: refused (evidence None does not exist for this task)
+evidence 'run-000001x': refused (evidence run-000001x does not exist for this task)
+changed_files=[{...}]: TypeError escaped submit (not a Refused; rejection rows recorded=0): unhashable type: 'dict'
+----------------------------------------------------------------------
+Ran 4 tests in 1.335s
+
+OK
